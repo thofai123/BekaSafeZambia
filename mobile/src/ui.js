@@ -3,7 +3,7 @@
 import React, { createContext, useContext, useEffect, useRef, useState } from "react";
 import { View, Text as RNText, TextInput, Pressable, ScrollView, ActivityIndicator, StyleSheet, KeyboardAvoidingView, Platform, RefreshControl, Dimensions, Modal, Animated, Keyboard } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { useRouter } from "expo-router";
+import { useRouter, useSegments } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { LinearGradient } from "expo-linear-gradient";
 import Svg, { Path } from "react-native-svg";
@@ -39,6 +39,24 @@ function FormScroll({ children, ...props }) {
 
 export function Screen({ title, subtitle, back, right, children, scroll = true, pad = true, bg, onRefresh, refreshing = false, scrollEnabled = true }) {
   const ins = useSafeAreaInsets(); const router = useRouter(); const tab = useContext(TabInset);
+  const group = useSegments()[0];
+  const taps = useRef([]);
+  const start = useRef(null);
+  // Child controls get first refusal. A scroll terminates the gesture.
+  const blankTaps = {
+    onStartShouldSetResponder: e => !["staff", "staff-case", "decoy", "login", "register", "verify", "forgot"].includes(group) && e.nativeEvent.touches.length === 1,
+    onResponderGrant: e => { start.current = { ...e.nativeEvent, at: Date.now() }; },
+    onResponderTerminate: () => { taps.current = []; start.current = null; },
+    onResponderRelease: e => {
+      const { pageX: x, pageY: y } = e.nativeEvent;
+      const t = Date.now();
+      const first = start.current;
+      if (!first || t - first.at > 300 || Math.hypot(first.pageX - x, first.pageY - y) > 14) { taps.current = []; return; }
+      taps.current = taps.current.filter(a => t - a.t < 850 && Math.hypot(a.x - x, a.y - y) < 45);
+      taps.current.push({ t, x, y });
+      if (taps.current.length === 3) { taps.current = []; router.replace("/decoy"); }
+    },
+  };
   const goBack = () => (router.canGoBack() ? router.back() : router.replace("/(tabs)"));
   const top = (
     <View style={{ paddingTop: ins.top + 6, paddingHorizontal: S.pad }}>
@@ -57,7 +75,7 @@ export function Screen({ title, subtitle, back, right, children, scroll = true, 
     </View>
   );
   return (
-    <View style={{ flex: 1, backgroundColor: bg || C.bg }}>
+    <View {...blankTaps} style={{ flex: 1, backgroundColor: bg || C.bg }}>
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : "height"}>
         {scroll ? (
           <FormScroll keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} scrollEnabled={scrollEnabled}

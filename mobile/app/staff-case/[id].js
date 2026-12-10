@@ -1,3 +1,4 @@
+import CasePhoto from "../../src/CasePhoto";
 import React, { useCallback, useEffect, useState } from "react";
 import { View, Linking, Alert } from "react-native";
 import { useLocalSearchParams } from "expo-router";
@@ -12,7 +13,7 @@ export default function StaffCase() {
   const { id } = useLocalSearchParams(); const { user } = useAuth();
   const [c, setC] = useState(null); const [msgs, setMsgs] = useState([]); const [text, setText] = useState(""); const [err, setErr] = useState("");
   const load = useCallback(async () => {
-    try { setC(await api("GET", `/entities/Case/${id}`)); setMsgs(await entity("Message").filter({ case_id: id }, "created_date", 100)); } catch (e) { setErr(e.message); }
+    try { setC(await api("GET", `/entities/Case/${id}`)); setMsgs((await entity("Message").filter({ case_id: id }, "-created_date", 100)).reverse()); } catch (e) { setErr(e.message); }
   }, [id]);
   useEffect(() => { load(); const t = setInterval(load, 10000); return () => clearInterval(t); }, [load]);
 
@@ -57,6 +58,7 @@ export default function StaffCase() {
           <Card key={m.id} style={{ backgroundColor: m.sender_role === "survivor" ? "rgba(225,85,25,0.1)" : C.card }}>
             <Text style={{ color: C.muted, fontSize: 11 }}>{m.sender_role === "survivor" ? "Survivor" : m.sender_name || "Staff"}</Text>
             <Text style={{ color: C.text }}>{m.message}</Text>
+            {m.photo_url && <CasePhoto file={m.photo_url} />}
           </Card>
         ))}
         <Input placeholder="Write a message to the survivor" value={text} onChangeText={setText} multiline />

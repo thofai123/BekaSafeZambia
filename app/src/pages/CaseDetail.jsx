@@ -1,3 +1,4 @@
+import CaseConversation from "../components/CaseConversation";
 import { SecureImg, SecureMedia, openSecureFile } from "@/lib/file-url";
 import { useState, useEffect, useCallback } from "react";
 import { cacheAll, getAll, queuePendingNote, getPendingNotes, clearPendingNote } from "../lib/offlineCache";
@@ -405,6 +406,7 @@ export default function CaseDetail() {
         </div>
       )}
 
+      <CaseConversation key={id} id={id} />
       {/* Evidence */}
       <div className={cardClass}>
         <SectionLabel>Evidence{evidence.length > 0 ? ` · ${evidence.length}` : ""}</SectionLabel>

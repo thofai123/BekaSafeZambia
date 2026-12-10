@@ -159,17 +159,6 @@ function App() {
     return () => mq.removeEventListener('change', apply);
   }, []);
 
-  useEffect(() => {
-    const nav = performance.getEntriesByType?.('navigation')?.[0];
-    const isFreshLoad = !nav || nav.type === 'navigate' || nav.type === 'reload';
-    const path = window.location.pathname;
-    const AUTH_PATHS = ['/beka/login', '/beka/register', '/beka/forgot-password', '/beka/reset-password'];
-    if (isFreshLoad && path !== '/' && path !== '/admin' && !path.startsWith('/console') && path !== '/beka' && path !== '/beka/' &&
-        !path.startsWith('/beka/live') && !AUTH_PATHS.includes(path)) {
-      window.history.replaceState({}, '', '/beka/');
-    }
-  }, []);
-
   return (
     <AuthProvider>
       <LanguageProvider>

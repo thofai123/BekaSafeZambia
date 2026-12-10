@@ -44,6 +44,8 @@ function Gate() {
     // Staff (responders, admins, super admins) have their own account from their administrator.
     // They never see the survivor terms screen, the location screen or emergency-contact setup.
     const staff = user && (user.role === "super_admin" || user.role === "admin" || user.role === "responder");
+    if (staff && !["staff", "staff-case"].includes(group)) { router.replace("/staff"); return; }
+    if (user && !staff && ["staff", "staff-case"].includes(group)) { router.replace("/(tabs)"); return; }
     if (user && !staff && !user.consent_at && group !== "consent") { router.replace("/consent"); return; }
     if (user && !staff && primer === null) return; // still checking
     if (user && !staff && primer === false && group !== "permissions") { router.replace("/permissions"); return; }

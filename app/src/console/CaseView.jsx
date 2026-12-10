@@ -1,3 +1,4 @@
+import { SecureImg } from "@/lib/file-url";
 import { useState } from "react";
 import { useParams, Link } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -17,7 +18,7 @@ export default function CaseView() {
   const admin = isAdminRole(user);
   const { data: c, isLoading } = useQuery({ queryKey: ["case", id], queryFn: () => ent("Case").get(id), refetchInterval: 15000 });
   const { data: updates = [] } = useQuery({ queryKey: ["case-updates", id], queryFn: () => ent("CaseUpdate").filter({ case_id: id }, "-created_date", 100), refetchInterval: 15000 });
-  const { data: msgs = [] } = useQuery({ queryKey: ["case-msgs", id], queryFn: () => ent("Message").filter({ case_id: id }, "created_date", 100), refetchInterval: 10000 });
+  const { data: msgs = [] } = useQuery({ queryKey: ["case-msgs", id], queryFn: () => ent("Message").filter({ case_id: id }, "-created_date", 100).then(rows => rows.reverse()), refetchInterval: 10000 });
   const { data: staff } = useQuery({ queryKey: ["staff"], queryFn: () => fn("adminListStaff", {}), enabled: admin });
   const { data: depts = [] } = useQuery({ queryKey: ["departments"], queryFn: () => ent("Department").list("name", 100) });
   const [status, setStatus] = useState(""); const [note, setNote] = useState(""); const [text, setText] = useState(""); const [mode, setMode] = useState("message");
@@ -67,7 +68,7 @@ export default function CaseView() {
             <ul className="space-y-3 mb-4">
               {msgs.length === 0 ? <li className="text-sm text-muted-foreground">No messages with the survivor yet.</li> : msgs.map((m) => (
                 <li key={m.id} className={`max-w-[85%] rounded-xl px-3.5 py-2.5 text-sm ${m.sender_role === "survivor" ? "bg-muted" : "bg-primary text-primary-foreground ml-auto"}`}>
-                  <p className="text-[11px] opacity-70 mb-0.5">{m.sender_role === "survivor" ? "Survivor" : m.sender_name || "Response team"} · {ago(m.created_date)}</p>{m.message}
+                  <p className="text-[11px] opacity-70 mb-0.5">{m.sender_role === "survivor" ? "Survivor" : m.sender_name || "Response team"} · {ago(m.created_date)}</p>{m.photo_url && <SecureImg src={m.photo_url} alt="Case attachment" className="max-h-72 rounded-lg" />}{m.message}
                 </li>
               ))}
             </ul>

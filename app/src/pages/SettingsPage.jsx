@@ -20,7 +20,10 @@ import SettingsAccount from "../components/settings/SettingsAccount";
 import SettingsHelp from "../components/settings/SettingsHelp";
 import SettingsLegal from "../components/settings/SettingsLegal";
 
+import { getThemeMode, setThemeMode } from "@/lib/theme";
+
 export default function SettingsPage() {
+  const [mode, setMode] = useState(getThemeMode);
   const { toast } = useToast();
   const { t } = useLanguage();
   const [user, setUser] = useState(null);
@@ -142,41 +145,15 @@ export default function SettingsPage() {
 
   const isStaff = user?.role === "responder" || user?.role === "admin";
   return (
-    <div className="max-w-2xl mx-auto space-y-4">
+    <div className="max-w-2xl mx-auto px-5 space-y-4">
       <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} className="space-y-4">
-        <div className="flex items-center gap-3 mb-2">
-          <div className="w-12 h-12 rounded-xl bg-primary/10 flex items-center justify-center">
-            <Settings className="w-6 h-6 text-primary" />
-          </div>
-          <div>
-            <h1 className="text-2xl font-bold tracking-tight">{t("settingsTitle")}</h1>
-            <p className="text-sm text-muted-foreground">{t("settingsSubtitle")}</p>
-          </div>
-        </div>
-
-        {!isStaff && (
-          <div className="rounded-xl border border-primary/20 bg-primary/5 p-4 flex items-start gap-3">
-            <div className="w-10 h-10 rounded-lg bg-primary/10 flex items-center justify-center flex-shrink-0">
-              <Upload className="w-5 h-5 text-primary" />
-            </div>
-            <div className="flex-1 min-w-0">
-              <h2 className="text-sm font-semibold">Survivor Evidence Upload</h2>
-              <p className="text-xs text-muted-foreground mt-1">
-                Upload photos or documents securely and link them to your case ID.
-              </p>
-              <Button asChild size="sm" className="mt-3 gap-2">
-                <Link to="/beka/evidence">Open Evidence Upload</Link>
-              </Button>
-            </div>
-          </div>
-        )}
+        <h1 className="text-[32px] font-bold tracking-tight">Settings</h1>
 
         {/* 1. Account */}
         <SettingsSection
           icon={User}
-          title={t("profile")}
-          subtitle="Your profile information"
-          defaultOpen
+          title={user?.full_name || t("profile")}
+          subtitle={user?.email || "Your profile information"}
         >
           <div className="pt-3 space-y-4">
             <SettingsAccount user={user} form={form} setForm={setForm} />
@@ -263,6 +240,23 @@ export default function SettingsPage() {
             </div>
           </div>
         </SettingsSection>
+
+        <section className="space-y-2">
+          <h2 className="font-semibold">Appearance</h2>
+          <div className="flex rounded-2xl bg-card p-2">
+            {["system", "light", "dark"].map(value => <button key={value} aria-pressed={mode === value}
+              onClick={() => { setThemeMode(value); setMode(value); }}
+              className={"flex-1 rounded-xl py-2 capitalize " + (mode === value ? "bg-primary text-white" : "")}>{value}</button>)}
+          </div>
+        </section>
+        <section className="space-y-2">
+          <h2 className="font-semibold">Safety</h2>
+          <div className="divide-y bg-card rounded-2xl">
+            <Link className="block p-4" to="/beka/cases">My cases</Link>
+            <Link className="block p-4" to="/beka/evidence">Evidence vault</Link>
+            <p className="p-4 text-sm text-muted-foreground">Tap an empty space three times quickly to exit to the weather page.</p>
+          </div>
+        </section>
 
         {/* 2. Data & Privacy */}
         <SettingsSection

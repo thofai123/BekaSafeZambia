@@ -40,7 +40,7 @@ The schema retains the legacy `user` role. The staff role list contains only `re
 
 ### For Survivors
 
-- **Emergency help.** Activate PANIC, cancel during the native countdown or let the app send the alert. GPS is optional. A queued alert can retry when the backend becomes reachable.
+- **Emergency help.** Activate PANIC, cancel during the countdown or let the app send the alert. GPS is optional. A queued alert can retry when the backend becomes reachable.
 - **Trusted contacts.** Save contacts and choose whether each contact’s emergency SMS may include the location.
 - **Reports and case history.** Describe an incident, follow the resulting case and exchange messages with response staff. The statement builder records incident details for later use.
 - **Evidence and support.** Upload evidence to the protected vault, find support resources and use the assistant when the service is enabled.
@@ -315,7 +315,8 @@ Case conversation. The sender role and channel describe the message source and i
 | `case_id` | `String` | Associated case identifier |
 | `sender_name` | `String?` | Sender name |
 | `sender_role` | `MessageSenderRole?` | Sender role |
-| `message` | `String` | Message text |
+| `message` | `String` | Message text or optional photo caption |
+| `photo_url` | `String?` | Private image reference from the case upload endpoint |
 | `channel` | `MessageChannel` | Channel recorded for this entry, default `chat` |
 | `is_read` | `Boolean` | Is read, default `false` |
 | `created_date` | `DateTime` | Creation time, default `now()` |
@@ -559,9 +560,19 @@ Business functions below use `POST /functions/<name>`. Authentication runs befor
 
 Public registration is for survivors. To set up staff, sign in to the console, open **People → Add person**, choose a permitted role and department, and send the setup invitation. Staff use the emailed setup code through **Forgot password** to choose their password. Administrator sign-in uses an emailed second factor by default. Test SMTP before inviting the first administrator.
 
+### Survivor screens and the staff console
+
+Start the landing site with `npm run dev:landing` and the PWA with `npm run dev:app` in separate terminals. **Open App** uses port 5173 on the same host in development. Set `VITE_APP_URL` in `landing/.env` before building to override the production destination. Test installation on the PWA origin over HTTPS or localhost. A supporting browser decides when to offer installation. On iOS use **Share → Add to Home Screen**. Test the service worker with the production build, since development clears it.
+
+Tap a blank area three times quickly on a survivor screen to use Quick exit. On mobile, hold the temperature for three seconds to return. The browser opens a weather search. Quick exit does not sign out, erase history or hide the app from the operating system.
+
+In **My cases**, open a case and choose or take a photo. Add an optional caption and press **Send**. This requires a connection. The existing upload route verifies case ownership and re-encodes JPEG, PNG or WebP images before creating the message. Run `npm run db:deploy` and `npm --workspace backend run prisma:generate` before starting the updated backend. Preserve upload metadata alongside files when backing up. Test with synthetic photos and separate accounts.
+
+The mobile staff bar opens Overview, Alerts, Cases and Account. Administrators also get read-only management lists. Use the browser console for management edits. Departments and audit records require a super administrator.
+
 ### PANIC, cancellation and offline replay
 
-1. **Activate or cancel.** Home requires a 2.5-second hold. Both Home and the in-app lock screen use the same countdown, three seconds by default or five in Settings. Cancelling before expiry ends the attempt before any API request or offline entry is created.
+1. **Activate or cancel.** Home requires a 2.5-second hold. The PWA uses a three-second countdown. Native Home and the in-app lock screen use the same countdown, three seconds by default or five in Settings. Cancelling before expiry ends the attempt before any API request or offline entry is created.
 2. **Capture location.** Onboarding explains foreground permission. HELP reads the phone's existing permission and attempts a bounded GPS lookup. A missing fix produces null coordinates. Settings can request access later or open the phone's settings after permanent denial. Each emergency contact has a separate **My location / Alert only** choice.
 3. **Submit once.** The mobile client posts the coordinates, capture time when available, silent flag and an idempotency key to `POST /functions/triggerEmergency`. Overlapping attempts share in-flight work. Network errors and server failures eligible for retry enter the device queue. Replay reuses the original key.
 4. **Create the case.** The backend scopes the key to the authenticated user. A database transaction creates the panic alert, allocates the case reference and links the alert to the case. A repeated key can return the existing case ID. Staff acknowledgement is a separate action.

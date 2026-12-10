@@ -4,9 +4,10 @@
  */
 export function quickExit() {
   try {
-    // Wipe local cache so app doesn't auto-restore on reopen
+    // Clear temporary tab state. Navigation does not clear browser history.
     sessionStorage.clear();
   } catch {}
-  // Replace current page so back button can't return
+  // Conceal the current view immediately, even while the neutral page is loading.
+  document.documentElement.style.visibility = "hidden";
   window.location.replace("https://www.google.com/search?q=weather");
 }

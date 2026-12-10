@@ -262,6 +262,7 @@ router.post("/:name", async (req, res, next) => {
     const data = { ...cleanBody(policy, req.user, req.body, fields), ...(policy.force ? policy.force(req.user) : {}) };
     if (fields.has("created_by")) data.created_by = req.user.email;
 
+    if (req.params.name === "Message") delete data.photo_url; // Only verified uploads can attach files.
     // Messages / evidence linked to a case must belong to a case the user can access.
     if (["Message", "EvidenceVault"].includes(req.params.name) && data.case_id) {
       if (!(await ensureCaseAccess(req.user, data.case_id))) return res.status(403).json({ message: "Forbidden" });
@@ -292,6 +293,10 @@ router.put("/:name/:id", async (req, res, next) => {
     if (!(await canWrite(req.params.name, policy, req.user, existing))) return res.status(403).json({ message: "Forbidden" });
 
     let data = cleanBody(policy, req.user, req.body, fields);
+    if (req.params.name === "Message") {
+      delete data.photo_url;
+      delete data.case_id;
+    }
     if (req.params.name === "User") {
       // Role / account changes: admin only, never self, and always logged.
       if (existing.id === req.user.id) delete data.role;

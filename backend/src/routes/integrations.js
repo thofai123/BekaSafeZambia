@@ -1,3 +1,4 @@
+import { caseInScope } from "../lib/rbac.js";
 import express from "express";
 import multer from "multer";
 import sharp from "sharp";
@@ -61,6 +62,18 @@ router.post("/upload", requireAuth, receiveFile, async (req, res) => {
       fs.rmSync(tmpPath, { force: true });
       return res.status(415).json({ message: "Unsupported file. Use JPG, PNG, WebP, PDF or DOCX." });
     }
+    const caseId = req.body.case_id;
+    if (caseId !== undefined) {
+      const c = typeof caseId === "string" && caseId && await prisma.case.findUnique({ where: { id: caseId } });
+      if (!c || isStaff(req.user) || ![c.created_by, c.reporter_email].includes(req.user.email)) {
+        fs.rmSync(tmpPath, { force: true });
+        return res.status(403).json({ message: "Case unavailable" });
+      }
+      if (!detected.mime.startsWith("image/")) {
+        fs.rmSync(tmpPath, { force: true });
+        return res.status(415).json({ message: "Choose a JPG, PNG or WebP photo." });
+      }
+    }
     const id = path.basename(tmpPath, ".part");
     finalPath = path.join(UPLOAD_DIR, `${id}${ext}`);
     if (detected.mime.startsWith("image/")) {
@@ -70,8 +83,15 @@ router.post("/upload", requireAuth, receiveFile, async (req, res) => {
     } else {
       fs.renameSync(tmpPath, finalPath);
     }
-    fs.writeFileSync(`${finalPath}.meta.json`, JSON.stringify({ owner: req.user.email, at: new Date().toISOString() }));
+    fs.writeFileSync(`${finalPath}.meta.json`, JSON.stringify({ caseId, owner: req.user.email, at: new Date().toISOString() }));
     const publicBase = process.env.PUBLIC_UPLOAD_BASE || "/uploads";
+    if (caseId) {
+      const message = await prisma.message.create({ data: {
+        case_id: caseId, photo_url: `${publicBase}/${id}${ext}`, created_by: req.user.email,
+        sender_name: "Survivor", sender_role: "survivor", message: String(req.body.message || "").trim(),
+      } });
+      return res.status(201).json(message);
+    }
     res.json({
       file_url: `${publicBase}/${id}${ext}`,
       file_name: req.file.originalname,
@@ -80,7 +100,7 @@ router.post("/upload", requireAuth, receiveFile, async (req, res) => {
     });
   } catch {
     fs.rmSync(tmpPath, { force: true });
-    if (finalPath) fs.rmSync(finalPath, { force: true });
+    if (finalPath) { fs.rmSync(finalPath, { force: true }); fs.rmSync(`${finalPath}.meta.json`, { force: true }); }
     res.status(400).json({ message: "Could not process this file. Try a different one." });
   }
 });
@@ -90,8 +110,8 @@ router.post("/llm", (_req, res) => res.status(410).json({ message: "Removed" }))
 
 const FILE_RE = /^[a-f0-9]{32}\.(jpg|png|webp|pdf|docx|m4a)$/;
 
-function ownerOf(file) {
-  try { return JSON.parse(fs.readFileSync(path.join(UPLOAD_DIR, `${file}.meta.json`), "utf8")).owner; } catch { return null; }
+function metadataOf(file) {
+  try { return JSON.parse(fs.readFileSync(path.join(UPLOAD_DIR, `${file}.meta.json`), "utf8")); } catch { return null; }
 }
 
 async function staffCanSee(user, file) {
@@ -106,8 +126,14 @@ async function staffCanSee(user, file) {
 
 export async function canAccessFile(user, file) {
   if (!user || !FILE_RE.test(file)) return false;
-  if (isAdmin(user)) return true;
-  if (ownerOf(file) === user.email) return true;
+  const meta = metadataOf(file);
+  if (meta?.caseId) {
+    const c = await prisma.case.findUnique({ where: { id: meta.caseId } });
+    if (!c) return false;
+    if (!isStaff(user)) return meta.owner === user.email && [c.created_by, c.reporter_email].includes(user.email);
+    return caseInScope(user, c) && (isAdmin(user) || c.assigned_responder === user.email);
+  }
+  if (isAdmin(user) || meta?.owner === user.email) return true;
   return isStaff(user) ? staffCanSee(user, file) : false;
 }
 

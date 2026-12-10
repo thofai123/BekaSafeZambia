@@ -4,6 +4,7 @@
 //
 // Each event has a stable client_idempotency_key — the backend deduplicates retries.
 
+import { getToken } from "@/lib/app-params";
 import { apiClient } from "@/api/client";
 
 const DB_NAME = "safeguard_emergency";
@@ -34,7 +35,7 @@ async function enqueue(event) {
   const db = await openDB();
   const tx = db.transaction(STORE, "readwrite");
   tx.objectStore(STORE).put(event);
-  return new Promise((res) => { tx.oncomplete = res; });
+  return new Promise((res, reject) => { tx.oncomplete = res; tx.onabort = () => reject(tx.error); });
 }
 
 async function listQueue() {
@@ -48,13 +49,14 @@ async function removeFromQueue(id) {
   const db = await openDB();
   const tx = db.transaction(STORE, "readwrite");
   tx.objectStore(STORE).delete(id);
-  return new Promise((res) => { tx.oncomplete = res; });
+  return new Promise((res, reject) => { tx.oncomplete = res; tx.onabort = () => reject(tx.error); });
 }
 
 // Public: submit a panic event with offline fallback.
 // Returns { sent: true, response } if delivered, OR { queued: true, id } if offline-queued.
-export async function submitPanic({ location_lat, location_lng, location_captured_at, is_silent }) {
+export async function submitPanic({ owner, location_lat, location_lng, location_captured_at, is_silent }) {
   const event = {
+    owner,
     id: uuid(),
     client_idempotency_key: uuid(),
     location_lat: location_lat ?? null,
@@ -80,6 +82,7 @@ export async function submitPanic({ location_lat, location_lng, location_capture
     });
     return { sent: true, response: res.data };
   } catch (err) {
+    if (err.status && err.status < 500) throw err;
     // Network or server failure — queue for retry
     await enqueue({ ...event, last_error: err.message });
     return { queued: true, id: event.id, error: err.message };
@@ -97,19 +100,25 @@ export async function drainQueue() {
   if (!navigator.onLine) return { drained: 0, remaining: 0 };
 
   // Don't attempt delivery while signed out — it can never succeed.
-  const authed = await apiClient.auth.isAuthenticated().catch(() => false);
+  const token = getToken();
+  if (!token) return { drained: 0, remaining: 0 };
+  const authed = await apiClient.auth.me().catch(() => false);
   if (!authed) return { drained: 0, remaining: (await listQueue()).length };
 
   const queue = await listQueue();
   let drained = 0;
   for (const event of queue) {
+    if (token !== getToken()) break;
+    if (!event.owner || event.owner !== authed.id) continue;
     try {
-      await apiClient.functions.invoke("triggerEmergency", {
+      const result = await apiClient.functions.invoke("triggerEmergency", {
+        location_captured_at: event.location_captured_at,
         location_lat: event.location_lat,
         location_lng: event.location_lng,
         is_silent: event.is_silent,
         client_idempotency_key: event.client_idempotency_key,
       });
+      if (!result.data?.success || !result.data.case_id) continue;
       await removeFromQueue(event.id);
       drained++;
     } catch {

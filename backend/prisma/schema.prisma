@@ -370,6 +370,7 @@ model IncidentLog {
 }
 
 model Message {
+  photo_url    String?
   id           String   @id @default(cuid())
   case_id      String
   sender_name  String?

@@ -1,16 +1,12 @@
-import { useState, useEffect } from "react";
-import { useNavigate } from "react-router-dom";
-import { Bell, Loader2, AlertTriangle, MapPin } from "lucide-react";
-import { motion, AnimatePresence } from "framer-motion";
-import CriticalEscalationBanner from "../components/CriticalEscalationBanner";
-import AdminDashboard from "./AdminDashboard";
+import { useState, useRef, useEffect } from "react";
+import { Link } from "react-router-dom";
+import { FileText, FolderOpen } from "lucide-react";
+import { useAuth } from "@/lib/AuthContext";
 import { useToast } from "@/components/ui/use-toast";
-import { haptic } from "@/lib/haptics";
+import { Switch } from "@/components/ui/switch";
 import { submitPanic } from "@/lib/emergencyQueue";
-import { useLanguage } from "@/lib/LanguageContext";
-import { useCurrentUser, useEmergencyContacts, useLiveEntityInvalidation, usePanicAlerts } from "@/hooks/useEntityQueries";
-import { EmergencyContactService } from "@/services/EmergencyContactService";
-import { PanicAlertService } from "@/services/PanicAlertService";
+import { getToken } from "@/lib/app-params";
+import { haptic } from "@/lib/haptics";
 
 const TAGLINES = [
 { text: "Tapali ukwikalafye.", lang: "Bemba" },
@@ -19,311 +15,99 @@ const TAGLINES = [
 { text: "Ha mu inzi mwanaa.", lang: "Lozi" },
 { text: "Tamwena bene.", lang: "Kaonde" }];
 
-
 export default function Dashboard() {
-  const navigate = useNavigate();
+  const { user } = useAuth();
   const { toast } = useToast();
-  const { t } = useLanguage();
-  const [pressing, setPressing] = useState(false);
-  const [taglineIndex, setTaglineIndex] = useState(0);
-  const [panicPhase, setPanicPhase] = useState("idle"); // idle | sending
-  const { data: user, isLoading: loadingUser } = useCurrentUser();
-  usePanicAlerts({ status: "triggered" }, { sort: "-created_date", limit: 5 });
-  const { data: destinations = [] } = useEmergencyContacts({}, { sort: "priority", limit: 7 });
-
-  useLiveEntityInvalidation(PanicAlertService, [["panicAlerts"], ["cases"]]);
-  useLiveEntityInvalidation(EmergencyContactService, [["emergencyContacts"]]);
-
+  const [silent, setSilent] = useState(false);
+  const [tag, setTag] = useState(0);
+  const [phase, setPhase] = useState("idle");
+  const [notice, setNotice] = useState("");
+  const timer = useRef(null);
+  const stage = useRef("idle");
+  function change(value) {
+    stage.current = value;
+    setPhase(value);
+  }
   useEffect(() => {
-    const tagTimer = setInterval(() => {
-      setTaglineIndex((i) => (i + 1) % TAGLINES.length);
-    }, 3000);
-
-    return () => {
-      clearInterval(tagTimer);
-    };
+    const rotation = setInterval(() => setTag(i => (i + 1) % TAGLINES.length), 3000);
+    return () => { clearInterval(rotation); clearTimeout(timer.current); };
   }, []);
-
-  const handlePanic = async () => {
-    if (panicPhase !== "idle") return;
-    haptic.panic();
-    setPanicPhase("sending");
-
-    // 1. Get location
-    let loc = { lat: null, lng: null };
+  function release() {
+    if (stage.current !== "holding") return;
+    clearTimeout(timer.current);
+    change("idle");
+  }
+  function begin() {
+    if (stage.current !== "idle" || !user?.id) return;
+    const token = getToken();
+    change("holding");
+    setNotice("");
+    timer.current = setTimeout(() => {
+      let position;
+      // Read a previously granted fix during the cancellation window. Never wait for GPS.
+      if (user.privacy_share_location !== false) navigator.permissions?.query({ name: "geolocation" }).then(p => {
+        if (p.state === "granted") navigator.geolocation?.getCurrentPosition(pos => { position = pos; },
+          () => {}, { enableHighAccuracy: true, timeout: 2900, maximumAge: 30000 });
+      }).catch(() => {});
+      function tick(seconds) {
+        if (!seconds) {
+          if (token && token === getToken()) send(position);
+          else { change("idle"); setNotice("Alert not sent. Sign in again."); }
+          return;
+        }
+        change(seconds);
+        timer.current = setTimeout(() => tick(seconds - 1), 1000);
+      }
+      tick(3);
+    }, 2500);
+  }
+  async function send(pos) {
+    change("sending");
+    if (!silent) haptic.panic();
     try {
-      const pos = await new Promise((res, rej) => {
-        navigator.geolocation.getCurrentPosition(res, rej, { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 });
+      const { response: r, queued, error } = await submitPanic({
+        owner: user.id, is_silent: silent, location_lat: pos?.coords.latitude,
+        location_lng: pos?.coords.longitude, location_captured_at: pos && new Date(pos.timestamp).toISOString(),
       });
-      loc = { lat: pos.coords.latitude, lng: pos.coords.longitude };
-    } catch {/* ignore */}
-
-    const customTitle = (user?.emergency_title || "").trim() || "Emergency";
-    const locationText = (loc.lat != null && loc.lng != null)
-      ? `${loc.lat.toFixed(5)}, ${loc.lng.toFixed(5)}`
-      : "Location not available — allow locations";
-
-    // 2. Fire panic alert (existing flow)
-    submitPanic({ location_lat: loc.lat, location_lng: loc.lng, is_silent: false });
-
-    // 3. Show one toast per saved destination, plus the master alert
-    toast({
-      title: customTitle,
-      description: locationText,
-    });
-
-    destinations.forEach((d, i) => {
-      setTimeout(() => {
-        toast({
-          title: `${customTitle} → ${d.name}`,
-          description: `${d.phone || "—"} · ${locationText}`,
-        });
-      }, (i + 1) * 350);
-    });
-
-    setPanicPhase("idle");
-  };
-
-  // Wait until we know who the user is — prevents the survivor panic button
-  // from flashing for admins while auth.me() resolves.
-  if (loadingUser) {
-    return (
-      <div
-        className="flex items-center justify-center"
-        style={{ minHeight: "calc(100vh - 64px)", background: "#000" }}
-      >
-        <div className="w-8 h-8 border-4 border-orange-500/20 border-t-orange-500 rounded-full animate-spin" />
-      </div>
-    );
+      const ref = r?.case_ref ? " Case " + r.case_ref + "." : "";
+      const warn = queued || r?.delivery?.channels_failed;
+      const message = queued ? (error ? "Alert not confirmed. Saved for retry." : "Saved offline. Will send automatically when connection is restored.")
+        : r?.success !== true || !r.case_id ? "Alert not confirmed. Please try again."
+        : warn ? "Alert received." + ref + " Notification delivery was not confirmed."
+        : "Alert sent." + ref + (r.staff_notified > 0 ? " Responders notified." : "");
+      if (silent) setNotice(message);
+      else toast({ title: message, variant: warn || !r?.case_id || !r?.success ? "destructive" : "default" });
+    } catch (e) { toast({ title: "Alert not confirmed.", description: e.message, variant: "destructive" }); }
+    finally { change("idle"); }
   }
-
-  // Admins get a completely separate monitoring dashboard — no panic button.
-  // Unless ?preview=user is set (lets admins preview the survivor view in a new tab).
-  const previewAsUser = new URLSearchParams(window.location.search).get("preview") === "user";
-  if ((user?.role === "admin" || user?.role === "responder") && !previewAsUser) {
-    return <AdminDashboard user={user} />;
-  }
-
-  return (
-    <div
-      className="flex flex-col items-center justify-between pb-24 lg:pb-8"
-      style={{
-        minHeight: "100%",
-        background: "#0a0200",
-        display: "flex",
-        flexDirection: "column",
-        alignItems: "center",
-        justifyContent: "center"
-      }}>
-      
-      {/* Ambient background glow */}
-      <div
-        className="absolute inset-0 pointer-events-none"
-        style={{
-          background:
-          "radial-gradient(ellipse 80% 50% at 50% 40%, rgba(251,146,60,0.08) 0%, transparent 70%)"
-        }} />
-      
-
-      {/* Animated grid lines */}
-      <div
-        className="absolute inset-0 pointer-events-none opacity-10"
-        style={{
-          backgroundImage:
-          "linear-gradient(rgba(251,146,60,0.3) 1px, transparent 1px), linear-gradient(90deg, rgba(251,146,60,0.3) 1px, transparent 1px)",
-          backgroundSize: "60px 60px",
-          maskImage: "radial-gradient(ellipse 80% 60% at 50% 50%, black 0%, transparent 100%)"
-        }} />
-      
-
-      {/* Top section — survivors only */}
-      {user?.role !== "admin" && (
-      <div className="w-full max-w-sm px-6 pt-6 text-center z-10">
-        <CriticalEscalationBanner user={user} />
-
-        {/* Logo / Brand */}
-        <div className="flex items-center justify-center gap-2 mb-4">
-          
-
-          
-          
-          
-          
-        </div>
-
-        {/* Rotating tagline */}
-        <AnimatePresence mode="wait">
-          <motion.div
-            key={taglineIndex}
-            initial={{ opacity: 0, y: 14, scale: 0.96, filter: "blur(8px)" }}
-            animate={{ opacity: 1, y: 0, scale: 1, filter: "blur(0px)" }}
-            exit={{ opacity: 0, y: -10, scale: 0.98, filter: "blur(6px)" }}
-            transition={{ duration: 0.7, ease: [0.22, 1, 0.36, 1] }}
-            className="text-center">
-
-            <motion.span
-              initial={{ opacity: 0, y: 8 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.5, delay: 0.05, ease: [0.22, 1, 0.36, 1] }}
-              className="block text-sm font-medium tracking-widest"
-              style={{ color: "rgba(253,186,116,0.95)" }}>
-              {TAGLINES[taglineIndex].text}
-            </motion.span>
-            <motion.span
-              initial={{ opacity: 0, y: 6 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.5, delay: 0.18, ease: [0.22, 1, 0.36, 1] }}
-              className="block text-[11px] tracking-widest uppercase mt-1 font-semibold"
-              style={{ color: "rgba(251,146,60,0.75)" }}>
-              — {TAGLINES[taglineIndex].lang} —
-            </motion.span>
-          </motion.div>
-        </AnimatePresence>
-
-        {/* Active alert banner */}
-        <AnimatePresence>
-          
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-          
-        </AnimatePresence>
-      </div>
-      )}
-
-      {/* Hero panic button — survivors only */}
-      {user?.role !== "admin" && (
-      <div className="flex flex-col items-center gap-5 flex-1 justify-center z-10 py-4">
-        
-
-
-
-
-
-
-
-        
-
-        {/* Button container */}
-        <div className="relative flex items-center justify-center" style={{ width: 280, height: 280 }}>
-          {/* Animated pulse rings */}
-          {[0, 1, 2].map((i) =>
-          <motion.div
-            key={i} className="bg-[hsl(var(--primary))] rounded-full absolute"
-
-            style={{ border: "1px solid rgba(251,146,60,0.4)" }}
-            initial={{ width: 200, height: 200, opacity: 0.6 }}
-            animate={{ width: 280, height: 280, opacity: 0 }}
-            transition={{ duration: 2, delay: i * 0.6, ease: "easeOut", repeat: Infinity, repeatDelay: 1.8 - i * 0.6 }} />
-
-          )}
-
-          {/* Static glow */}
-          <div
-            className="absolute rounded-full"
-            style={{
-              width: 220,
-              height: 220,
-              background: "radial-gradient(circle, rgba(251,146,60,0.12) 0%, transparent 70%)",
-              boxShadow: "0 0 80px 20px rgba(251,146,60,0.18)"
-            }} />
-          
-
-          {/* Outer ring */}
-          <div
-            className="absolute rounded-full"
-            style={{
-              width: 210,
-              height: 210,
-              border: "2px solid rgba(251,146,60,0.35)",
-              boxShadow: "0 0 20px rgba(251,146,60,0.2)"
-            }} />
-          
-
-          {/* The button */}
-          <motion.button
-            whileTap={{ scale: 0.93 }}
-            disabled={panicPhase !== "idle"}
-            onMouseDown={() => setPressing(true)}
-            onMouseUp={() => {setPressing(false);handlePanic();}}
-            onMouseLeave={() => setPressing(false)}
-            onTouchStart={() => setPressing(true)}
-            onTouchEnd={() => {setPressing(false);handlePanic();}} className="bg-[hsl(var(--primary))] rounded-full relative z-10 flex flex-col items-center justify-center select-none focus:outline-none disabled:cursor-default"
-
-            style={{
-              width: 180,
-              height: 180,
-              background: pressing ?
-              "radial-gradient(circle at 40% 35%, #fb923c, #c2410c)" :
-              "radial-gradient(circle at 40% 35%, #fb923c, #ea580c)",
-              boxShadow: pressing ?
-              "0 0 0 4px rgba(251,146,60,0.85), 0 0 60px rgba(251,146,60,0.7), inset 0 2px 8px rgba(255,255,255,0.2)" :
-              "0 0 0 3px rgba(251,146,60,0.6), 0 0 40px rgba(251,146,60,0.45), inset 0 2px 8px rgba(255,255,255,0.15)",
-              transition: "box-shadow 0.15s, background 0.15s"
-            }}>
-            
-            {panicPhase === "sending" ?
-            <>
-                <Loader2 className="w-10 h-10 animate-spin" style={{ color: "#000" }} />
-                <span className="text-[10px] tracking-widest uppercase mt-2 font-semibold" style={{ color: "rgba(0,0,0,0.75)" }}>
-                  {t("sending")}
-                </span>
-              </> :
-
-            <>
-                <span
-                className="text-[10px] tracking-widest uppercase mb-1.5 font-semibold"
-                style={{ color: "rgba(0,0,0,0.75)" }}>
-                
-                  {t("pressToGet")}
-                </span>
-                <span
-                className="font-bold text-3xl tracking-wide"
-                style={{ color: "#000" }}>
-                
-                  {t("help")}
-                </span>
-                <motion.div
-                animate={{ opacity: [0.4, 1, 0.4] }}
-                transition={{ duration: 2, repeat: Infinity }} className="mt-2 w-2 h-2 rounded-full hidden"
-
-                style={{ background: "#fb923c" }} />
-              
-              </>
-            }
-          </motion.button>
-        </div>
-
-      </div>
-      )}
-
-      {/* Live indicator only — quick actions now live in footer */}
-      <div className="w-full max-w-sm px-6 z-10 flex flex-col items-center hidden">
-        <motion.div
-          className="flex items-center gap-2"
-          animate={{ opacity: [0.5, 1, 0.5] }}
-          transition={{ duration: 2.5, repeat: Infinity }}>
-          
-          <div className="w-1.5 h-1.5 rounded-full" style={{ background: "#fb923c" }} />
-          <span className="text-[10px] tracking-widest uppercase" style={{ color: "rgba(251,146,60,0.6)" }}>
-            {t("liveNetwork")}
-          </span>
-          <div className="w-1.5 h-1.5 rounded-full" style={{ background: "#fb923c" }} />
-        </motion.div>
-      </div>
-    </div>);
-
+  return <div className="min-h-[calc(100dvh-11rem)] px-5 flex flex-col justify-between gap-5">
+    <div className="text-center pt-3"><h1 className="text-lg text-primary font-semibold">{TAGLINES[tag].text}</h1><p className="text-muted-foreground text-xs uppercase tracking-widest mt-1">{TAGLINES[tag].lang}</p></div>
+    <div className="flex justify-center items-center min-h-[280px]">
+      {typeof phase === "number" ? <div className="text-center space-y-4" role="alert">
+        <h2 className="text-xl font-bold">Sending emergency alert in</h2>
+        <p className="text-6xl font-bold">{phase}</p>
+        <button className="w-full py-4 text-xl font-bold bg-foreground text-background rounded-2xl" onClick={() => {
+          clearTimeout(timer.current);
+          change("idle");
+          setNotice("Cancelled. No alert was sent.");
+        }}>CANCEL</button>
+      </div> :
+      <button aria-label="Hold to get help" disabled={phase === "sending"} onContextMenu={e => e.preventDefault()}
+        onPointerDown={e => { if (e.isPrimary && !e.button) { e.currentTarget.setPointerCapture(e.pointerId); begin(); } }}
+        onPointerUp={release} onPointerCancel={release} onLostPointerCapture={release} onBlur={release}
+        onKeyDown={e => { if ([" ", "Enter"].includes(e.key) && !e.repeat) { e.preventDefault(); begin(); } }}
+        onKeyUp={release}
+        className="touch-none select-none rounded-full size-52 bg-gradient-to-b from-orange-300 to-orange-600 text-[#1A0F08] flex flex-col justify-center items-center active:scale-95"
+        style={{ boxShadow: "0 0 0 16px #f9731620, 0 0 0 34px #f9731612, 0 8px 32px #f9731666" }}>
+        {phase === "sending" ? "Sending alert..." : <><span className="font-bold tracking-[2px] text-xs">HOLD TO GET</span><strong className="text-[46px] leading-tight">HELP</strong></>}
+      </button>}
+    </div>
+    <div className="space-y-4">
+      {notice && <p role="status">{notice}</p>}
+      <div className="flex items-center justify-between"><label htmlFor="silent"><strong>Silent mode</strong><span className="block text-sm text-muted-foreground">No vibration or sound when you trigger</span></label>
+        <Switch id="silent" checked={silent} disabled={phase !== "idle"} onCheckedChange={setSilent} /></div>
+      <div className="grid grid-cols-2 gap-3">{[["Report", FileText, "report"], ["My cases", FolderOpen, "cases"]].map(([label, Icon, path]) =>
+        <Link key={path} to={"/beka/" + path} className="flex justify-center items-center gap-2 bg-card p-4 rounded-2xl font-semibold"><Icon className="text-primary" size={20} />{label}</Link>)}</div>
+    </div>
+  </div>;
 }

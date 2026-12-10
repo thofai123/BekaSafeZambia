@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback } from "react";
+import { ResourceService } from "@/services/ResourceService";
 import { useAuth } from "@/lib/AuthContext";
 import { EmergencyContactService } from "@/services/EmergencyContactService";
 import { Button } from "@/components/ui/button";
@@ -12,12 +13,32 @@ import EmptyState from "../components/EmptyState";
 import SkeletonCard from "../components/SkeletonCard";
 
 const MAX_CONTACTS = 5;
-const CACHE_KEY = "safeguard_emergency_contacts";
+
 
 const PRIORITY_LABELS = ["Primary", "Secondary", "Tertiary", "Quaternary", "Quinary"];
 
 export default function EmergencyContacts() {
   const { user: currentUser } = useAuth();
+  const CACHE_KEY = "beka_contacts_" + currentUser.id;
+  const serviceKey = "beka_saved_services_" + currentUser.id;
+  const [saved, setSaved] = useState(() => {
+    try { return JSON.parse(localStorage.getItem(serviceKey)) || []; } catch { return []; }
+  });
+  const [services, setServices] = useState([]);
+  async function loadServices() {
+    try {
+      const all = await ResourceService.filter({ is_active: true }, "name", 200);
+      setServices(all);
+    } catch {
+      try { setServices(JSON.parse(localStorage.getItem("beka_resources_cache_v2")) || []); } catch { setServices([]); }
+    }
+  }
+  useEffect(() => { loadServices(); }, []);
+  function saveServices(next) {
+    setSaved(next);
+    try { localStorage.setItem(serviceKey, JSON.stringify(next)); }
+    catch { toast({ title: "Could not save on this device." }); }
+  }
   const { toast } = useToast();
   const [contacts, setContacts] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -47,7 +68,7 @@ export default function EmergencyContacts() {
       }
     }
     setLoading(false);
-  }, []);
+  }, [CACHE_KEY]);
 
   useEffect(() => { load(); }, [load]);
 
@@ -172,28 +193,15 @@ export default function EmergencyContacts() {
   }
 
   return (
-    <div className="max-w-2xl mx-auto space-y-5">
-      <div>
-        <h1 className="text-2xl font-bold tracking-tight">Emergency Contacts</h1>
-        <p className="text-sm text-muted-foreground mt-1">
-          People to alert if you can't be reached. Notified <strong>only during escalation</strong> — never visible to responders.
-        </p>
-      </div>
-
-      {/* Privacy notice */}
-      <div className="bg-primary/5 border border-primary/15 rounded-xl p-3 flex items-start gap-2">
-        <Lock className="w-4 h-4 text-primary mt-0.5 flex-shrink-0" />
-        <p className="text-xs text-foreground/80">
-          Encrypted at rest. Only you can view or edit these contacts. They receive a masked alert with case reference — no personal details.
-        </p>
-      </div>
-
+    <div className="px-5 space-y-4">
+      <h1 className="text-[32px] font-bold tracking-tight">Contacts</h1>
+      <h2 className="font-semibold">Emergency contacts</h2>
       {/* Contact list */}
       {contacts.length === 0 && !adding ? (
         <EmptyState
           icon={ShieldCheck}
           title="No emergency contacts yet"
-          description="Add up to 5 trusted people who will be notified only if responders fail to acknowledge or in critical emergencies."
+          description="Add trusted people to receive your emergency alerts."
           action={
             <Button onClick={() => setAdding(true)} className="gap-2">
               <Plus className="w-4 h-4" /> Add first contact
@@ -280,7 +288,7 @@ export default function EmergencyContacts() {
             <div className="space-y-2"><Label className="text-xs">Name</Label><Input value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} /></div>
             <div className="space-y-2"><Label className="text-xs">Phone (with country code)</Label><Input value={draft.phone} onChange={(e) => setDraft({ ...draft, phone: e.target.value })} /></div>
             <div className="space-y-2"><Label className="text-xs">Relationship (optional)</Label><Input value={draft.relationship} onChange={(e) => setDraft({ ...draft, relationship: e.target.value })} /></div>
-            <div className="flex items-center justify-between pt-1"><div><Label className="text-xs">Share location during escalation</Label><p className="text-[10px] text-muted-foreground">Includes a maps link only if you opt in.</p></div><Switch checked={draft.notify_location} onCheckedChange={(v) => setDraft({ ...draft, notify_location: v })} /></div>
+            <div className="flex items-center justify-between pt-1"><div><Label className="text-xs">Share location during an emergency</Label><p className="text-[10px] text-muted-foreground">Includes a maps link only if you opt in.</p></div><Switch checked={draft.notify_location} onCheckedChange={(v) => setDraft({ ...draft, notify_location: v })} /></div>
             <div className="flex gap-2 pt-2">
               <Button onClick={updateContact} disabled={saving} className="flex-1 gap-1">{saving ? <Loader2 className="w-3 h-3 animate-spin" /> : <Check className="w-3 h-3" />}Save changes</Button>
               <Button variant="ghost" onClick={cancelEdit} className="gap-1"><X className="w-3 h-3" />Cancel</Button>
@@ -298,7 +306,13 @@ export default function EmergencyContacts() {
             exit={{ opacity: 0 }}
             className="bg-card border border-border rounded-xl p-4 space-y-3"
           >
-            <h3 className="text-sm font-semibold">New emergency contact</h3>
+            <h3 className="text-sm font-semibold">Add contact</h3>
+            {navigator.contacts?.select && <Button variant="outline" onClick={async () => {
+              try {
+                const [picked] = await navigator.contacts.select(["name", "tel"], { multiple: false });
+                if (picked) setDraft(d => ({ ...d, name: picked.name?.[0] || "", phone: picked.tel?.[0] || "" }));
+              } catch (e) { if (e.name !== "AbortError") toast({ title: "Could not open contacts." }); }
+            }}>Choose from my contacts</Button>}
             <div className="space-y-2">
               <Label className="text-xs">Name</Label>
               <Input value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} placeholder="e.g. Mary Banda" />
@@ -313,7 +327,7 @@ export default function EmergencyContacts() {
             </div>
             <div className="flex items-center justify-between pt-1">
               <div>
-                <Label className="text-xs">Share location during escalation</Label>
+                <Label className="text-xs">Share location during an emergency</Label>
                 <p className="text-[10px] text-muted-foreground">Includes a maps link only if you opt in.</p>
               </div>
               <Switch checked={draft.notify_location} onCheckedChange={(v) => setDraft({ ...draft, notify_location: v })} />
@@ -330,6 +344,21 @@ export default function EmergencyContacts() {
           </motion.div>
         )}
       </AnimatePresence>
+      <section className="space-y-3">
+        <h2 className="font-semibold text-xl">My support services</h2>
+        {saved.map(s => <div key={s.id} className="flex items-center justify-between gap-3 bg-card p-4 rounded-2xl">
+          <div><strong>{s.name}</strong>{s.phone && <a className="block text-primary" href={"tel:" + s.phone.replace(/[^+0-9]/g, "")}>{s.phone}</a>}</div>
+          <button aria-label={"Remove " + s.name} onClick={() => saveServices(saved.filter(x => x.id !== s.id))}><X /></button>
+        </div>)}
+        {saved.length < 3 && <select aria-label="Add a service" className="w-full p-4 rounded-2xl bg-card" value="" onChange={e => {
+          const s = services.find(row => row.id === e.target.value);
+          if (s) saveServices([...saved, { id: s.id, name: s.name, phone: s.phone?.split(/[,;/]|\bor\b/i)[0] }]);
+        }}>
+          <option value="">Add a service</option>
+          {services.filter(s => !saved.some(x => x.id === s.id)).map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
+        </select>}
+        <p className="text-muted-foreground text-sm">Keep the places you trust one tap away. Choose them from the Resources list.</p>
+      </section>
     </div>
   );
 }

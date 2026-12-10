@@ -1009,17 +1009,6 @@ const PAGE_HTML = String.raw`<!-- NAV -->
   <div class="section-label">Get started</div>
   <h2>Ready to make your<br>community safer?</h2>
   <p>BEKA is free to access for survivors, responders, NGOs, shelters, and government agencies across Zambia. Install it to your home screen, or open it in your browser — no app store needed.</p>
-  <div class="install-cta">
-    <button id="install-beka" type="button" class="cta-btn install-btn" hidden>
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-      Get BEKA
-    </button>
-    <p id="install-ios-hint" class="install-hint" hidden>
-      On iPhone/iPad: tap the <strong>Share</strong> icon, then <strong>Add to Home Screen</strong> to install BEKA.
-    </p>
-    <p id="install-done-hint" class="install-hint" hidden>BEKA is installed on this device. 🎉</p>
-    <p id="install-android-hint" class="install-hint" hidden>BEKA is not on Google Play yet, so your phone may show an <strong>App blocked</strong> warning. Tap <strong>More details</strong>, then <strong>Install anyway</strong>.</p>
-  </div>
   <div class="store-badges">
     <a aria-label="App Store: coming soon" aria-disabled="true" class="store-badge" style="opacity:.55;cursor:default;pointer-events:none">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16.365 1.43c0 1.14-.467 2.23-1.23 3.02-.82.86-2.15 1.52-3.26 1.43-.13-1.12.42-2.29 1.17-3.04.84-.85 2.27-1.49 3.32-1.41zM20.5 17.49c-.49 1.14-.73 1.65-1.36 2.66-.88 1.42-2.13 3.18-3.67 3.19-1.37.01-1.72-.89-3.58-.88-1.86.01-2.24.9-3.61.89-1.54-.01-2.72-1.6-3.6-3.01C2.21 16.5 1.92 11.96 3.45 9.62c1.08-1.66 2.79-2.63 4.39-2.63 1.63 0 2.66.9 4.01.9 1.31 0 2.11-.9 4-.9 1.43 0 2.94.78 4.02 2.13-3.53 1.94-2.96 6.99.63 8.37z"/></svg>
@@ -1125,56 +1114,11 @@ function Index() {
       a.addEventListener("click", fn);
       handlers.push({ a, fn });
     });
-    // ---- PWA install ("Get BEKA") ----
-    const installBtn = document.getElementById("install-beka") as HTMLButtonElement | null;
-    const iosHint = document.getElementById("install-ios-hint");
-    const doneHint = document.getElementById("install-done-hint");
-    let deferredPrompt: any = null;
-
-    const isStandalone =
-      window.matchMedia?.("(display-mode: standalone)").matches ||
-      (window.navigator as any).standalone === true;
-    const isIos = /iphone|ipad|ipod/i.test(window.navigator.userAgent);
-    const isAndroid = /android/i.test(window.navigator.userAgent);
-    const APK_URL = "/downloads/beka.apk";
-    const heroBtn = document.getElementById("get-app-hero") as HTMLAnchorElement | null;
-    const androidHint = document.getElementById("install-android-hint");
-    if (isAndroid && !isStandalone) {
-      if (heroBtn) { heroBtn.href = APK_URL; heroBtn.setAttribute("download", "beka.apk"); heroBtn.removeAttribute("target"); }
-      if (installBtn) installBtn.hidden = false;
-      if (androidHint) androidHint.hidden = false;
-    }
-
-    const onBeforeInstall = (e: Event) => {
-      e.preventDefault();
-      deferredPrompt = e;
-      if (installBtn) installBtn.hidden = false;
-    };
-    const onInstalled = () => {
-      deferredPrompt = null;
-      if (installBtn) installBtn.hidden = true;
-      if (iosHint) iosHint.hidden = true;
-      if (doneHint) doneHint.hidden = false;
-    };
-    const onInstallClick = async () => {
-      if (isAndroid) { window.location.href = APK_URL; return; }
-      if (!deferredPrompt) return;
-      deferredPrompt.prompt();
-      try { await deferredPrompt.userChoice; } catch { /* ignore */ }
-      deferredPrompt = null;
-      if (installBtn) installBtn.hidden = true;
-    };
-
-    if (isStandalone) {
-      if (doneHint) doneHint.hidden = false;
-    } else if (isIos) {
-      // iOS Safari doesn't fire beforeinstallprompt — show manual instructions.
-      if (iosHint) iosHint.hidden = false;
-    }
-
-    window.addEventListener("beforeinstallprompt", onBeforeInstall);
-    window.addEventListener("appinstalled", onInstalled);
-    installBtn?.addEventListener("click", onInstallClick);
+    // Installation belongs to the app origin. Keep LAN testing on the visiting phone's host.
+    const appUrl = import.meta.env.VITE_APP_URL || (import.meta.env.DEV
+      ? window.location.protocol + "//" + window.location.hostname + ":5173/beka/"
+      : "https://app.safe4all.online/beka/");
+    document.querySelectorAll<HTMLAnchorElement>('a[href="https://app.safe4all.online"]').forEach(a => { a.href = appUrl; });
 
     const nav = document.getElementById("nav");
     const onScroll = () => {
@@ -1221,9 +1165,6 @@ function Index() {
 
     return () => {
       handlers.forEach(({ a, fn }) => a.removeEventListener("click", fn));
-      window.removeEventListener("beforeinstallprompt", onBeforeInstall);
-      window.removeEventListener("appinstalled", onInstalled);
-      installBtn?.removeEventListener("click", onInstallClick);
       window.removeEventListener("scroll", onScroll);
       mobileListeners.forEach(({ el, type, fn }) => el?.removeEventListener(type, fn as EventListener));
       carouselCleanup?.();

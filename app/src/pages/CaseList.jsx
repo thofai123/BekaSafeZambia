@@ -11,12 +11,7 @@ import { Link } from "react-router-dom";
 import { useAuth } from "@/lib/AuthContext";
 import { formatDistanceToNow } from "date-fns";
 
-const RISK_BORDER = {
-  critical: "bg-red-500",
-  high: "bg-orange-500",
-  medium: "bg-yellow-400",
-  low: "bg-green-500",
-};
+import RiskBadge from "../components/RiskBadge";
 
 const NEEDS_ATTENTION_STATUSES = new Set(["received", "dispatched", "escalated", "in_progress"]);
 const NEEDS_ATTENTION_RISKS = new Set(["critical"]);
@@ -27,27 +22,15 @@ function isNeedsAttention(c) {
 
 function CaseRow({ c }) {
   return (
-    <Link to={`/cases/${c.id}`}>
-      <div className="flex items-stretch bg-card border border-border rounded-xl overflow-hidden hover:border-primary/40 transition-colors">
-        {/* Risk color bar */}
-        <div className={`w-1 flex-shrink-0 ${RISK_BORDER[c.risk_level] || "bg-muted"}`} />
-        <div className="flex items-center justify-between gap-3 px-4 py-3 flex-1 min-w-0">
-          {/* Left */}
-          <div className="min-w-0">
-            <p className="text-sm font-medium truncate">{c.case_id || "Unnamed case"}</p>
-            <p className="text-xs text-muted-foreground truncate mt-0.5">
-              {c.survivor_name || c.reporter_email || "Anonymous"}
-            </p>
-          </div>
-          {/* Right */}
-          <div className="flex flex-col items-end gap-1 flex-shrink-0">
-            <StatusBadge status={c.status} />
-            <span className="text-[11px] text-muted-foreground">
-              {c.created_date ? formatDistanceToNow(new Date(c.created_date), { addSuffix: true }) : ""}
-            </span>
-          </div>
-        </div>
+    <Link className="block rounded-[20px] p-4 bg-card space-y-2" to={`/beka/cases/${c.id}`}>
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="font-mono text-xs text-muted-foreground">{c.case_id || "Case"}</span>
+        <StatusBadge status={c.status} />
+        {c.risk_level && <RiskBadge level={c.risk_level} />}
       </div>
+      <p className="capitalize text-sm font-semibold">{(c.incident_type || "Alert").replace(/_/g, " ")}</p>
+      <p className="text-sm text-muted-foreground line-clamp-2">{c.description}</p>
+      <p className="text-xs text-muted-foreground">{c.created_date && formatDistanceToNow(new Date(c.created_date), { addSuffix: true })} {c.location_description}</p>
     </Link>
   );
 }
@@ -181,7 +164,9 @@ export default function CaseList() {
   const rest = filtered.filter((c) => !isNeedsAttention(c));
 
   return (
-    <div className="space-y-2">
+    <div className="px-5 space-y-4">
+      <h1 className="text-[32px] font-bold tracking-tight">My cases</h1>
+      <Link className="block text-center p-4 bg-primary text-primary-foreground rounded-2xl font-semibold" to="/beka/report">Report an incident</Link>
       <OfflineBanner isOffline={isOffline} />
 
       {/* Top bar */}

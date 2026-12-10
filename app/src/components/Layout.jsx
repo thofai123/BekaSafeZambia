@@ -4,7 +4,7 @@ import { useRef, useCallback, useState } from "react";
 import { ChevronLeft } from "lucide-react";
 import QuickExitButton from "./QuickExitButton";
 import { useQueryClient } from "@tanstack/react-query";
-import { useAuth } from "@/lib/AuthContext";
+
 
 const SUB_PAGES = ["/beka/cases/", "/beka/report", "/beka/evidence", "/beka/statement", "/beka/analytics", "/beka/team", "/beka/settings", "/beka/panic", "/beka/messages"];
 
@@ -41,11 +41,11 @@ export default function Layout({ children }) {
   const [refreshing, setRefreshing] = useState(false);
   const location = useLocation();
   const navigate = useNavigate();
-  const isSubPage = location.pathname !== "/beka/" && location.pathname !== "/" && location.pathname !== "/admin";
+  const isSubPage = SUB_PAGES.some(path => path !== "/beka/settings" && location.pathname.startsWith(path)) || location.pathname === "/beka/cases";
   const queryClient = useQueryClient();
   const touchStartY = useRef(0);
   const mainRef = useRef(null);
-  const { user } = useAuth();
+
 
   const handleTouchStart = useCallback((e) => {
     if (mainRef.current?.scrollTop === 0) {
@@ -84,7 +84,7 @@ export default function Layout({ children }) {
             <button onClick={() => { if (window.history.length > 1) navigate(-1); else navigate("/beka/"); }} aria-label="Back"
               className="flex h-11 w-11 -ml-1 items-center justify-center text-primary active:scale-90 transition-transform"><ChevronLeft className="w-7 h-7" /></button>
           ) : <span />}
-          <h1 className="text-center text-[17px] font-semibold tracking-tight truncate">{isSubPage ? pageTitle : ""}</h1>
+          <h1 className="text-center text-[17px] font-semibold tracking-tight truncate">{isSubPage && location.pathname !== "/beka/cases" ? pageTitle : ""}</h1>
           <QuickExitButton />
         </div>
         {/* Pull-to-refresh indicator */}

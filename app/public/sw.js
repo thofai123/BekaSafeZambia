@@ -1,10 +1,10 @@
 // BEKA service worker — offline support with fresh app shell updates.
-const VERSION = "v5-2026-06-04";
+const VERSION = "v6-2026-12-09";
 const SHELL_CACHE = `beka-shell-${VERSION}`;
 const DATA_CACHE = `beka-data-${VERSION}`;
 const ASSET_CACHE = `beka-assets-${VERSION}`;
 
-const SHELL_URLS = ["/", "/panic", "/contacts", "/resources", "/index.html", "/manifest.json"];
+const SHELL_URLS = ["/", "/beka/", "/beka/contacts", "/beka/resources", "/index.html", "/manifest.json"];
 const DEV_PATHS = ["/src/", "/node_modules/.vite/", "/@vite", "/@react-refresh"];
 
 self.addEventListener("install", (event) => {
@@ -67,10 +67,9 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  if (url.origin !== self.location.origin) {
-    event.respondWith(cacheFirst(req, ASSET_CACHE));
-    return;
-  }
+  // Never persist private uploads, signed links or authenticated responses.
+  if (url.origin !== self.location.origin || url.pathname.startsWith("/uploads/") ||
+      url.searchParams.has("sig") || req.headers.has("authorization")) return;
 
   if (req.mode === "navigate" || req.headers.get("accept")?.includes("text/html")) {
     event.respondWith(networkFirst(req, SHELL_CACHE, "/"));
@@ -87,11 +86,7 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  const isCriticalApi =
-    url.pathname.includes("/entities/Resource") ||
-    url.pathname.includes("/entities/EmergencyContact") ||
-    url.pathname.includes("/auth/me");
-
+  const isCriticalApi = url.pathname.includes("/entities/Resource");
   if (isCriticalApi) {
     event.respondWith(staleWhileRevalidate(req, DATA_CACHE));
   }
