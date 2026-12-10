@@ -3,7 +3,7 @@
 // works in development without live credentials.
 
 const AFRICALA_ENDPOINT = "https://api2.smsala.com/SendSmsV2";
-const SENDER_ID = process.env.SMS_SENDER_ID || "AlaTech";
+export const SMS_TYPE = { transactional: 2, otp: 3 };
 
 export function normalizeZambianPhone(phoneNumber) {
   const phone = String(phoneNumber || "").replace(/\s+/g, "").replace(/-/g, "");
@@ -22,30 +22,82 @@ export function buildMapsLink(lat, lng) {
   return null;
 }
 
-export async function sendSms(destination, message, messageType = 1) {
-  const apiToken = process.env.AFRICALA_API_TOKEN;
-  const destinationAddress = stripPlus(destination);
+// Use the JSON API so tokens, coordinates and verification codes stay out of URLs.
+async function post(url, body) {
+  const res = await fetch(url, {
+    method: "POST", headers: { "Content-Type": "application/json", Accept: "application/json" },
+    body, redirect: "error", signal: AbortSignal.timeout(10000),
+  });
+  // SMSala may emit 19-digit IDs as bare JSON numbers. Preserve the decimal
+  // digits before JSON.parse converts them to floating point (including Node 20).
+  const raw = await res.text();
+  let data = null;
+  try {
+    data = JSON.parse(raw.replace(/("MessageId"\s*:\s*)(\d+)(?=\s*[,}])/gi, '$1"$2"'));
+  } catch { /* A non-JSON reply cannot confirm acceptance or delivery. */ }
+  return { res, data };
+}
 
+function delivery(value) {
+  const status = String(value ?? "").trim().toLowerCase();
+  return {
+    delivered: ["2", "delivered"].includes(status),
+    failed: ["3", "4", "5", "8", "expired", "deleted", "undeliverable", "rejected"].includes(status),
+  };
+}
+
+export async function sendSms(destination, message, messageType = SMS_TYPE.transactional) {
+  const apiToken = process.env.AFRICALA_API_TOKEN?.trim();
   if (!apiToken) {
     console.warn("[sms] skipped: missing AFRICALA_API_TOKEN");
-    return { ok: false, skipped: true, status: 0, body: "no api token" };
+    return { ok: false, skipped: true, status: 0 };
   }
-
-  const url =
-    `${AFRICALA_ENDPOINT}?apiToken=${encodeURIComponent(apiToken)}` +
-    `&messageType=${encodeURIComponent(String(messageType))}` +
-    `&messageEncoding=1` +
-    `&destinationAddress=${encodeURIComponent(destinationAddress)}` +
-    `&sourceAddress=${encodeURIComponent(SENDER_ID)}` +
-    `&messageText=${encodeURIComponent(message)}`;
-
+  const destinationAddress = stripPlus(destination).replace(/-/g, "").replace(/^0([79]\d{8})$/, "260$1");
+  if (!/^\d{7,15}$/.test(destinationAddress)) return { ok: false, status: 0 };
   try {
-    const response = await fetch(url, { method: "GET" });
-    const body = await response.text();
-    console.log(`[sms] provider HTTP ${response.status}`);
-    return { ok: response.ok, status: response.status, body: body.slice(0, 500) };
-  } catch (err) {
-    console.error("[sms] provider network error");
-    return { ok: false, status: 0, body: String(err).slice(0, 500) };
+    const { res, data } = await post(AFRICALA_ENDPOINT, JSON.stringify([{
+      apiToken, sourceAddress: process.env.SMS_SENDER_ID?.trim() || "ZCSIF",
+      destinationAddress, messageText: message, messageType: String(messageType),
+      messageEncoding: /[^\x00-\x7f]/.test(message) ? "8" : "1",
+    }]));
+    // One request per recipient. An HTTP 200 alone is not provider acceptance.
+    const row = Array.isArray(data) ? (data.length === 1 ? data[0] : null) : data;
+    const code = row?.OperationCode;
+    const operationCode = /^-?\d+$/.test(String(code)) ? Number(code) : null;
+    const messageId = String(row?.MessageId ?? "");
+    const dlr = delivery(row?.DlrStatus);
+    const ok = res.ok && operationCode === 0 && row?.Status === "Success" &&
+      /^[1-9]\d*$/.test(messageId) && !dlr.failed &&
+      (!row.DestinationAddress || stripPlus(row.DestinationAddress) === destinationAddress);
+    console.info("[sms] submission", { http: res.status, operationCode, accepted: ok });
+    return { ok, status: res.status, operationCode, messageId: ok ? messageId : null, delivered: ok && dlr.delivered };
+  } catch {
+    // A timeout can happen after acceptance. Do not automatically send a second SMS.
+    console.error("[sms] provider request unconfirmed");
+    return { ok: false, status: 0 };
   }
+}
+
+// Query separately so a delayed handset receipt never holds up PANIC.
+export async function checkSmsDelivery(id) {
+  const apiToken = process.env.AFRICALA_API_TOKEN?.trim();
+  if (!apiToken) throw new Error("AFRICALA_API_TOKEN is missing.");
+  if (typeof id !== "string" || !/^[1-9]\d{0,19}$/.test(id)) {
+    throw new Error("Copy the exact numeric message ID from SMSala as text.");
+  }
+  // The documented POST body uses a JSON number. Insert only validated digits
+  // and serialize the credential separately so no Number conversion occurs.
+  const body = `{"apiToken":${JSON.stringify(apiToken)},"messageId":${id}}`;
+  const { res, data } = await post("https://api2.smsala.com/Dlr/GetDetails", body);
+  if (!res.ok || data?.IsSuccess !== true || String(data?.ErrorCode) !== "0") {
+    const code = /^-?\d{1,8}$/.test(String(data?.ErrorCode)) ? data.ErrorCode : "unknown";
+    throw new Error(`Report request unconfirmed (HTTP ${res.status}, provider code ${code}).`);
+  }
+  const rows = data.ReturnData;
+  if (!Array.isArray(rows)) throw new Error("Unexpected SMSala report format.");
+  if (!rows.length) return "No report yet. Check the exact ID in SMSala Reports and retry status later.";
+  const row = rows.find(r => r?.MessageId === id);
+  if (!row) throw new Error("No matching message ID. Copy the exact ID from SMSala Reports.");
+  const { delivered, failed } = delivery(row.DlrStatus);
+  return delivered ? "Delivered" : failed ? "Failed" : "Unconfirmed";
 }

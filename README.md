@@ -592,7 +592,7 @@ A survivor who has signed in online with this version can reopen the app offline
 | `delivery.channels_failed: true` | The case exists but no successful SMS or staff push request was counted. In-app staff notices are tracked separately. |
 | `idempotent: true` | An earlier request created the alert. Replaying the same key returns its case and alert IDs without sending the messages again. |
 
-For an available on-call response unit, the SMS includes **BEKA ALERT [CRITICAL]**, the printable case reference, the map link or “Location unavailable”, and the instruction to open the app. The emergency-contact SMS identifies a BEKA user in urgent need of help and includes the map link only when available and permitted for that contact. The backend uses the configured sender ID, defaulting to `AlaTech`. See the [dispatch handler](backend/src/routes/functions.js) and [SMS transport](backend/src/lib/sms.js).
+For an available on-call response unit, the SMS includes **BEKA ALERT [CRITICAL]**, the printable case reference, the map link or “Location unavailable”, and the instruction to open the app. The emergency-contact SMS identifies a BEKA user in urgent need of help and includes the map link only when available and permitted for that contact. The backend uses the configured sender ID, defaulting to `ZCSIF`. See the [dispatch handler](backend/src/routes/functions.js) and [SMS transport](backend/src/lib/sms.js).
 
 ### Incident routing, dispatch and evidence access
 
@@ -840,7 +840,7 @@ Use [backend/.env.example](backend/.env.example) for the starting keys. The API 
 | Backend | `NODE_ENV`, `PORT`, `CORS_ORIGINS` | Set production mode and allowed browser origins. The API defaults to port 8080. |
 | Initial seed | `SEED_ADMIN_EMAIL`, `SEED_ADMIN_PASSWORD` | Bootstrap the designated owner. The production seed requires a strong password of at least 12 characters. |
 | Backend email | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM` | Registration, reset, setup and admin sign-in codes. Keep admin MFA enabled in production. |
-| Backend SMS | `AFRICALA_API_TOKEN`, `SMS_SENDER_ID` | SMSala credentials and registered sender identity. The code defaults the sender to `AlaTech`. |
+| Backend SMS | `AFRICALA_API_TOKEN`, `SMS_SENDER_ID` | SMSala credentials and registered sender identity. The code defaults the sender to `ZCSIF`. |
 | Evidence | `UPLOAD_DIR`, `MAX_UPLOAD_BYTES`, `PUBLIC_UPLOAD_BASE` | Persistent storage path, size limit and URL prefix. The URL prefix must reach the protected Express handler. |
 | Backend integrations | `ESCALATION_MINUTES`, `GEMINI_API_KEY`, `GROQ_API_KEY`, `AI_ENABLED` | Escalation threshold and optional AI configuration. Review external data processing before enabling AI for real cases. |
 | Admin authentication | `ADMIN_MFA` | Controls administrator email verification at login. Verify SMTP before enabling production access. |

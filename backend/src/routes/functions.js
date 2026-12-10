@@ -1,7 +1,7 @@
 import express from "express";
 import { prisma } from "../db.js";
 import { requireAuth, requireRole } from "../auth.js";
-import { sendSms, stripPlus, normalizeZambianPhone, buildMapsLink } from "../lib/sms.js";
+import { sendSms, SMS_TYPE, stripPlus, normalizeZambianPhone, buildMapsLink } from "../lib/sms.js";
 import { randomCode, rateLimit } from "../lib/security.js";
 import { alertStaff } from "../lib/dispatch.js";
 import { pushToEmails } from "../lib/push.js";
@@ -133,8 +133,8 @@ router.post("/triggerEmergency", requireAuth, async (req, res, next) => {
     const staffNotified = staffResult.push + unitResults.filter((r) => r.ok).length;
     const contactsNotified = smsResults.filter((r) => r.ok).length;
     console.info("[panic] case created", {
-      initialFix: Boolean(mapsLink), contactSmsHttpOk: contactsNotified, contactsAttempted: contacts.length,
-      unitSmsHttpOk: unitResults.filter((r) => r.ok).length, unitsAttempted: unitResults.length,
+      initialFix: Boolean(mapsLink), contactSmsAccepted: contactsNotified, contactsAttempted: contacts.length,
+      unitSmsAccepted: unitResults.filter((r) => r.ok).length, unitsAttempted: unitResults.length,
     });
     res.json({
       success: true, case_id: newCase.id, case_ref: newCase.case_id, alert_id: panicAlert.id,
@@ -204,12 +204,12 @@ router.post("/sendOTP", requireAuth, async (req, res) => {
     const otp = randomCode();
     await prisma.otpVerification.deleteMany({ where: { phone, verified: false } });
     await prisma.otpVerification.create({ data: { phone, otp, expires_at: new Date(Date.now() + 10 * 60 * 1000).toISOString(), verified: false, created_by: req.user.email } });
-    const result = await sendSms(phone, `Your BEKA verification code is ${otp}. It expires in 10 minutes.`);
+    const result = await sendSms(phone, `Your BEKA verification code is ${otp}. It expires in 10 minutes.`, SMS_TYPE.otp);
     console.log(`[otp] sms to ***${phone.slice(-4)} ok=${result.ok} status=${result.status} skipped=${!!result.skipped}`);
-    if (!result.ok && !(result.skipped && process.env.NODE_ENV !== "production")) {
+    if (!result.ok) {
       return res.status(502).json({ error: "We couldn't send the code to that number. Please try again shortly." });
     }
-    res.json({ success: true, delivered: !!result.ok, skipped: !!result.skipped });
+    res.json({ success: true, accepted: result.ok, delivered: result.delivered === true, skipped: !!result.skipped });
   } catch (e) { res.status(400).json({ error: e.message }); }
 });
 
@@ -364,8 +364,8 @@ router.post("/sendAlertSMS", requireAuth, requireRole("super_admin", "admin", "r
 
 router.post("/testSMS", requireAuth, requireRole("super_admin", "admin"), async (req, res, next) => {
   try {
-    const result = await sendSms(normalizeZambianPhone(req.body?.phone), "BEKA test message — SMS delivery is working.");
-    res.json({ success: result.ok, status: result.status, skipped: !!result.skipped });
+    const result = await sendSms(normalizeZambianPhone(req.body?.phone), "BEKA SMS test. No action required.");
+    res.json({ success: result.ok, status: result.status, skipped: !!result.skipped, messageId: result.messageId, delivered: result.delivered === true, operationCode: result.operationCode });
   } catch (e) { res.status(400).json({ error: e.message }); }
 });
 
