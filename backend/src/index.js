@@ -28,6 +28,10 @@ app.use((_req, res, next) => {
   res.setHeader("X-Frame-Options", "DENY");
   res.setHeader("Referrer-Policy", "no-referrer");
   res.setHeader("Strict-Transport-Security", "max-age=15552000; includeSubDomains");
+  // The API returns data, never pages: nothing in a response may load or run anything.
+  res.setHeader("Content-Security-Policy", "default-src 'none'; frame-ancestors 'none'");
+  res.setHeader("Permissions-Policy", "camera=(), microphone=(), geolocation=()");
+  res.setHeader("Cross-Origin-Resource-Policy", "same-site");
   next();
 });
 
@@ -54,8 +58,11 @@ app.use("/integrations", integrationRoutes);
 app.use((req, res) => res.status(404).json({ message: "Not found" }));
 
 // eslint-disable-next-line no-unused-vars
-app.use((err, _req, res, _next) => {
-  console.error(err);
+app.use((err, req, res, _next) => {
+  // Database errors can quote the data being saved (names, descriptions), so production logs
+  // record only what failed and where. Development logs keep the full error.
+  if (isProd) console.error(`[error] ${req.method} ${req.path}: ${err.name || "Error"}${err.code ? ` ${err.code}` : ""}`);
+  else console.error(err);
   const status = err.status && err.status < 500 ? err.status : 500;
   // Never leak internals (Prisma errors, stack traces) to clients.
   res.status(status).json({ message: status === 500 ? "Something went wrong" : err.message });

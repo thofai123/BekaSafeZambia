@@ -122,18 +122,31 @@ router.get("/me", requireAuth, async (req, res, next) => {
   } catch (e) { next(e); }
 });
 
-// Only harmless profile/preference fields can be changed here.
-const SELF_EDITABLE = [
-  "full_name", "first_name", "last_name", "phone", "emergency_title", "profile_picture",
-  "notify_in_app", "notify_sms", "notify_push",
-  "privacy_share_location", "privacy_share_case", "privacy_allow_followup",
-  "is_available",
-];
+// Only harmless profile/preference fields can be changed here, each with its type and maximum length.
+const SELF_TEXT = { full_name: 120, first_name: 60, last_name: 60, phone: 30, emergency_title: 120, profile_picture: 500 };
+const SELF_FLAGS = ["notify_in_app", "notify_sms", "notify_push", "privacy_share_location", "privacy_share_case", "privacy_allow_followup", "is_available"];
 router.patch("/me", requireAuth, async (req, res, next) => {
   try {
+    const body = req.body && typeof req.body === "object" ? req.body : {};
     const data = {};
-    for (const k of SELF_EDITABLE) if (req.body && k in req.body) data[k] = req.body[k];
-    if ("phone" in data && data.phone !== req.user.phone) data.phone_verified = false; // a new number must be verified again
+    for (const [k, max] of Object.entries(SELF_TEXT)) {
+      if (!(k in body)) continue;
+      const v = body[k];
+      if (v !== null && typeof v !== "string") return res.status(400).json({ message: `${k} must be text` });
+      if (typeof v === "string" && v.length > max) return res.status(400).json({ message: `${k} is too long` });
+      data[k] = v === null || v.trim() === "" ? null : v.trim();
+    }
+    // A profile picture must be an image this server stores, or an https address.
+    if (data.profile_picture && !/^(https:\/\/|\/uploads\/)/.test(data.profile_picture)) return res.status(400).json({ message: "profile_picture must be an uploaded image" });
+    for (const k of SELF_FLAGS) {
+      if (!(k in body)) continue;
+      if (typeof body[k] !== "boolean") return res.status(400).json({ message: `${k} must be true or false` });
+      data[k] = body[k];
+    }
+    if ("phone" in data) {
+      const current = await prisma.user.findUnique({ where: { id: req.user.id }, select: { phone: true } });
+      if (data.phone !== current?.phone) data.phone_verified = false; // a new number must be verified again
+    }
     const user = await prisma.user.update({ where: { id: req.user.id }, data });
     res.json(publicUser(user));
   } catch (e) { next(e); }

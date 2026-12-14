@@ -14,8 +14,9 @@
     "prisma:migrate:dev": "prisma migrate dev",
     "db:seed": "node prisma/seed.js",
     "postinstall": "prisma generate",
-    "test": "node --test test/rbac.test.js test/case-photos.test.js",
-    "db:seed:resources": "node prisma/seed-resources.js"
+    "test": "node --test test/rbac.test.js test/case-photos.test.js test/sms.test.js",
+    "db:seed:resources": "node prisma/seed-resources.js",
+    "test:security": "node --test test/security.test.js"
   },
   "dependencies": {
     "@prisma/client": "^6.1.0",

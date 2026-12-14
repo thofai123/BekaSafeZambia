@@ -1,7 +1,7 @@
 import express from "express";
 import { Prisma } from "@prisma/client";
 import { prisma } from "../db.js";
-import { policies, isStaff, isAdmin, isSuper, NEVER_CLIENT_SET } from "../policies.js";
+import { policies, isStaff, isAdmin, isSuper, NEVER_CLIENT_SET, STAFF_ROLES } from "../policies.js";
 import { caseDeptWhere, caseInScope, caseIdsInScope, routeDepartment } from "../lib/rbac.js";
 import { audit } from "../lib/audit.js";
 
@@ -87,10 +87,21 @@ async function assignedCaseIds(user) {
   return rows.map((r) => r.id);
 }
 
-// Admins see staff of their own department plus survivors; super admins see everyone.
-function userScope(user) {
+// Admins see staff of their own department, plus survivors who reported a case their
+// department handles (never anonymous reporters). Super admins see everyone.
+async function userScope(user) {
   if (isSuper(user)) return {};
-  return { OR: [...(user.department_id ? [{ department_id: user.department_id }] : []), { role: { in: ["survivor", "user"] } }] };
+  const cases = await prisma.case.findMany({
+    where: { AND: [caseDeptWhere(user), { is_anonymous: false }] },
+    select: { created_by: true, reporter_email: true },
+  });
+  const emails = [...new Set(cases.flatMap((c) => [c.created_by, c.reporter_email]).filter(Boolean))];
+  return {
+    OR: [
+      ...(user.department_id ? [{ department_id: user.department_id, role: { in: STAFF_ROLES } }] : []),
+      { role: { in: ["survivor", "user"] }, email: { in: emails } },
+    ],
+  };
 }
 
 // Read scope as a Prisma where clause.
@@ -98,10 +109,13 @@ async function readScope(name, policy, user) {
   if (policy.read === "none") return NONE;
   if (policy.read === "public") return {};
   if (policy.read === "auth") return user ? {} : NONE;
-  if (policy.read === "admin") return isAdmin(user) ? (name === "User" ? userScope(user) : {}) : NONE;
+  if (policy.read === "admin") return isAdmin(user) ? (name === "User" ? await userScope(user) : {}) : NONE;
   if (policy.read === "super") return isSuper(user) ? {} : NONE;
   if (policy.read === "staff") return isStaff(user) ? {} : NONE;
   if (!user) return NONE;
+  // Private records (incident notes, emergency contacts, notifications) belong to their owner only,
+  // whatever the reader's role.
+  if (policy.read === "own") return ownership(policy, user);
   // Department admins only see their own department's cases (and what hangs off them). Super admins see everything.
   if (isAdmin(user)) {
     if (isSuper(user)) return {};
@@ -123,7 +137,11 @@ async function readScope(name, policy, user) {
         ? { OR: [{ case_id: { in: ids } }, { created_by: user.email }] }
         : { OR: [{ case_id: { in: ids } }, { created_by: user.email }] };
     }
-    if (policy.scope === "alert") return {};
+    if (policy.scope === "alert") {
+      // Alerts of their own department's cases, plus alerts not linked to a case yet.
+      const ids = await caseIdsInScope(user, prisma);
+      return { OR: [{ linked_case_id: { in: ids } }, { linked_case_id: null }] };
+    }
     return policy.read === "staff+own" ? {} : ownership(policy, user);
   }
 
@@ -150,20 +168,34 @@ function ownsRecord(policy, user, record) {
   return (policy.ownerFields || ["created_by"]).some((f) => record[f] && record[f] === user.email);
 }
 
+// Who may update or delete this record. Every branch is decided by the policy, the
+// record's owner and the department: a higher role does not bypass ownership.
 async function canWrite(name, policy, user, record) {
   if (!user) return false;
-  // "none" means the server alone may change it. Not even a super admin can edit the audit trail or accounts here.
-  if (policy.write === "none") return false;
-  if (isSuper(user)) return true;
-  if (isAdmin(user)) return name === "Case" ? caseInScope(user, record) : policy.write !== "super";
-  if (policy.write === "super") return false;
   switch (policy.write) {
-    case "staff+own":
-      if (ownsRecord(policy, user, record)) return true;
-      if (isStaff(user)) return name === "Case" ? (record.assigned_responder === user.email || record.assigned_responder == null) : true;
-      return false;
-    case "staff": return isStaff(user);
+    // The server alone changes these. Not even a super admin can edit the audit trail or accounts here.
+    case "none": return false;
+    // Private to the person who created it (survivor notes, contacts, their own messages and evidence).
     case "own": return ownsRecord(policy, user, record);
+    case "super": return isSuper(user);
+    case "admin": return isAdmin(user);
+    case "staff": {
+      // Panic alerts: staff of the department that handles the linked case.
+      if (!isStaff(user)) return false;
+      if (isSuper(user) || !record.linked_case_id) return true;
+      const c = await prisma.case.findUnique({ where: { id: record.linked_case_id } });
+      return !!c && caseInScope(user, c);
+    }
+    case "staff+own": {
+      if (ownsRecord(policy, user, record)) return true;
+      if (!isStaff(user)) return false;
+      if (isSuper(user)) return true;
+      if (name === "Case") {
+        return caseInScope(user, record) && (isAdmin(user) || record.assigned_responder === user.email || record.assigned_responder == null);
+      }
+      // Records hanging off a case (for example the case timeline) follow that case's access.
+      return record.case_id ? ensureCaseAccess(user, record.case_id) : false;
+    }
     default: return false;
   }
 }
@@ -185,7 +217,8 @@ function shape(name, policy, user, row) {
   if (!row) return row;
   const out = { ...row };
   for (const h of policy.hidden || []) delete out[h];
-  if (name === "User" && !isAdmin(user) && out.email !== user?.email) {
+  // Someone else's live position is available only through the audited getLivePosition function.
+  if (name === "User" && out.email !== user?.email) {
     delete out.location_lat; delete out.location_lng; delete out.location_updated_at;
   }
   if (name === "Case" && out.is_anonymous && isStaff(user) && out.created_by !== user?.email) {
@@ -263,9 +296,10 @@ router.post("/:name", async (req, res, next) => {
     if (fields.has("created_by")) data.created_by = req.user.email;
 
     if (req.params.name === "Message") delete data.photo_url; // Only verified uploads can attach files.
-    // Messages / evidence linked to a case must belong to a case the user can access.
-    if (["Message", "EvidenceVault"].includes(req.params.name) && data.case_id) {
-      if (!(await ensureCaseAccess(req.user, data.case_id))) return res.status(403).json({ message: "Forbidden" });
+    // Messages, evidence and timeline entries linked to a case must belong to a case the user can access.
+    if (req.params.name === "CaseUpdate" && !data.case_id) return res.status(400).json({ message: "case_id required" });
+    if (["Message", "EvidenceVault", "CaseUpdate"].includes(req.params.name) && data.case_id) {
+      if (!(await ensureCaseAccess(req.user, String(data.case_id)))) return res.status(403).json({ message: "Forbidden" });
     }
     if (req.params.name === "Case") {
       data.status = "received"; data.report_source = data.report_source || "report";
@@ -296,6 +330,10 @@ router.put("/:name/:id", async (req, res, next) => {
     if (req.params.name === "Message") {
       delete data.photo_url;
       delete data.case_id;
+    }
+    // Linking a record to a different case requires access to that case.
+    if ("case_id" in data && data.case_id !== existing.case_id) {
+      if (!data.case_id || !(await ensureCaseAccess(req.user, String(data.case_id)))) return res.status(403).json({ message: "Forbidden" });
     }
     if (req.params.name === "User") {
       // Role / account changes: admin only, never self, and always logged.

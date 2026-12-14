@@ -16,7 +16,7 @@ const JWT_EXPIRES_IN = process.env.JWT_EXPIRES_IN || "7d";
 
 export function signToken(user) {
   return jwt.sign(
-    { sub: user.id, email: user.email, role: user.role, tv: user.token_version || 0 },
+    { sub: user.id, email: user.email, role: user.role, tv: user.token_version || 0, typ: "access" },
     JWT_SECRET,
     { expiresIn: JWT_EXPIRES_IN, algorithm: "HS256" },
   );
@@ -29,11 +29,15 @@ export function verifyToken(token) {
 // Short-lived signed links for evidence files (so <img> tags work without headers).
 export function signFileLink(file, ttlSeconds = 600) {
   const exp = Math.floor(Date.now() / 1000) + ttlSeconds;
-  const sig = jwt.sign({ f: file, exp }, JWT_SECRET, { algorithm: "HS256" });
+  // typ keeps file links and sign-in tokens apart: neither can be used as the other.
+  const sig = jwt.sign({ f: file, exp, typ: "file" }, JWT_SECRET, { algorithm: "HS256" });
   return sig;
 }
 export function verifyFileLink(sig, file) {
-  try { return verifyToken(sig).f === file; } catch { return false; }
+  try {
+    const c = verifyToken(sig);
+    return c.typ === "file" && c.f === file;
+  } catch { return false; }
 }
 
 export async function hashPassword(plain) {
@@ -56,6 +60,8 @@ export async function attachUser(req, _res, next) {
   if (scheme === "Bearer" && token) {
     try {
       const claims = verifyToken(token);
+      // Only sign-in tokens (older ones carry no typ) can authenticate a request.
+      if ((claims.typ && claims.typ !== "access") || typeof claims.sub !== "string") throw new Error("not an access token");
       const u = await prisma.user.findUnique({ where: { id: claims.sub } });
       if (u && !u.deleted_at && !u.suspended && (u.token_version || 0) === (claims.tv || 0)) {
         req.user = { sub: u.id, id: u.id, email: u.email, role: u.role, full_name: u.full_name, department_id: u.department_id ?? null };

@@ -1,4 +1,4 @@
-import { caseInScope } from "../lib/rbac.js";
+import { caseInScope, isSuper } from "../lib/rbac.js";
 import express from "express";
 import multer from "multer";
 import sharp from "sharp";
@@ -114,14 +114,16 @@ function metadataOf(file) {
   try { return JSON.parse(fs.readFileSync(path.join(UPLOAD_DIR, `${file}.meta.json`), "utf8")); } catch { return null; }
 }
 
+// Staff can open a file only through a case they can work on: evidence linked to the
+// case, or a report attachment. Files that hang off no case stay private to their owner.
 async function staffCanSee(user, file) {
-  const url = `/uploads/${file}`;
-  const ev = await prisma.evidenceVault.findFirst({ where: { file_url: { endsWith: file } } });
-  const caseId = ev?.case_id;
-  let c = caseId ? await prisma.case.findUnique({ where: { id: caseId } }) : null;
-  if (!c) c = await prisma.case.findFirst({ where: { attachments: { has: url } } });
+  const publicBase = process.env.PUBLIC_UPLOAD_BASE || "/uploads";
+  const ev = await prisma.evidenceVault.findFirst({ where: { file_url: { endsWith: `/${file}` } } });
+  let c = ev?.case_id ? await prisma.case.findUnique({ where: { id: ev.case_id } }) : null;
+  if (!c) c = await prisma.case.findFirst({ where: { attachments: { hasSome: [`/uploads/${file}`, `${publicBase}/${file}`] } } });
   if (!c) return false;
-  return c.assigned_responder === user.email || c.assigned_responder == null;
+  if (isSuper(user)) return true;
+  return caseInScope(user, c) && (isAdmin(user) || c.assigned_responder === user.email || c.assigned_responder == null);
 }
 
 export async function canAccessFile(user, file) {
@@ -133,8 +135,19 @@ export async function canAccessFile(user, file) {
     if (!isStaff(user)) return meta.owner === user.email && [c.created_by, c.reporter_email].includes(user.email);
     return caseInScope(user, c) && (isAdmin(user) || c.assigned_responder === user.email);
   }
-  if (isAdmin(user) || meta?.owner === user.email) return true;
+  if (meta?.owner === user.email) return true;
   return isStaff(user) ? staffCanSee(user, file) : false;
+}
+
+// A file URL from a report, accepted only if this person uploaded that file.
+// Returns the normalised URL, or null.
+export function ownedUploadUrl(url, email) {
+  if (typeof url !== "string") return null;
+  const file = path.basename(url.split("?")[0]);
+  if (!FILE_RE.test(file)) return null;
+  const meta = metadataOf(file);
+  if (!meta || meta.owner !== email) return null;
+  return `${process.env.PUBLIC_UPLOAD_BASE || "/uploads"}/${file}`;
 }
 
 // GET /uploads/:file  -> Bearer token or a short-lived signed link. Never public.
@@ -145,6 +158,9 @@ export async function serveUpload(req, res) {
   if (!okSig && !(await canAccessFile(req.user, file))) return res.status(401).json({ message: "Authentication required" });
   res.setHeader("Cache-Control", "private, no-store");
   res.setHeader("X-Content-Type-Options", "nosniff");
+  // Uploaded files never run as a page: no scripts, no plugins, and documents download instead of opening inline.
+  res.setHeader("Content-Security-Policy", "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; sandbox");
+  if (!/\.(jpg|png|webp)$/.test(file)) res.setHeader("Content-Disposition", "attachment");
   res.sendFile(path.join(UPLOAD_DIR, file), (err) => { if (err && !res.headersSent) res.status(404).end(); });
 }
 

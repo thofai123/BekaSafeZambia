@@ -14,6 +14,11 @@ import { isSuper, canManageRole, canManageUser, caseInScope, caseDeptWhere, rout
 import crypto from "node:crypto";
 import { hashPassword } from "../auth.js";
 import { sendEmail, staffSetupEmailHtml } from "../lib/email.js";
+import { ownedUploadUrl } from "./integrations.js";
+
+const clip = (v, n) => (v === null || v === undefined || v === "" ? null : String(v).slice(0, n));
+// Phone codes are stored as a hash, never as the code itself.
+const otpHash = (otp) => crypto.createHash("sha256").update(`beka-otp:${otp}`).digest("hex");
 
 const router = express.Router();
 
@@ -42,11 +47,11 @@ async function createCaseWithRef(data, db = prisma) {
 router.post("/registerDevice", requireAuth, async (req, res, next) => {
   try {
     const token = String(req.body?.token || "");
-    if (!/^(Expo|Exponent)PushToken\[.+\]$/.test(token)) return res.status(400).json({ error: "Invalid push token" });
+    if (token.length > 200 || !/^(Expo|Exponent)PushToken\[.+\]$/.test(token)) return res.status(400).json({ error: "Invalid push token" });
     await prisma.deviceToken.upsert({
       where: { token },
-      update: { user_email: req.user.email, platform: req.body?.platform || null },
-      create: { token, user_email: req.user.email, platform: req.body?.platform || null, created_by: req.user.email },
+      update: { user_email: req.user.email, platform: clip(req.body?.platform, 20) },
+      create: { token, user_email: req.user.email, platform: clip(req.body?.platform, 20), created_by: req.user.email },
     });
     res.json({ success: true });
   } catch (e) { next(e); }
@@ -170,10 +175,11 @@ router.post("/submitReport", requireAuth, async (req, res, next) => {
         is_anonymous: anon,
         // The reporter is always the signed-in user; the body cannot name someone else.
         reporter_email: anon ? null : req.user.email, reporter_user_id: anon ? null : req.user.id,
-        survivor_name: b.survivor_name || null, survivor_contact: b.survivor_contact || null,
+        survivor_name: clip(b.survivor_name, 120), survivor_contact: clip(b.survivor_contact, 120),
         location_lat: lat, location_lng: lng, location_captured_at: b.location_captured_at || null,
-        location_description: b.location_description || null,
-        attachments: Array.isArray(b.attachments) ? b.attachments.filter((x) => typeof x === "string").slice(0, 20) : [],
+        location_description: clip(b.location_description, 500),
+        // Only files this person uploaded themselves can be attached.
+        attachments: Array.isArray(b.attachments) ? b.attachments.slice(0, 20).map((x) => ownedUploadUrl(x, req.user.email)).filter(Boolean) : [],
         report_source: "report", channel: "app", created_by: req.user.email,
       }, tx));
     } catch (error) {
@@ -203,7 +209,7 @@ router.post("/sendOTP", requireAuth, async (req, res) => {
     }
     const otp = randomCode();
     await prisma.otpVerification.deleteMany({ where: { phone, verified: false } });
-    await prisma.otpVerification.create({ data: { phone, otp, expires_at: new Date(Date.now() + 10 * 60 * 1000).toISOString(), verified: false, created_by: req.user.email } });
+    await prisma.otpVerification.create({ data: { phone, otp: otpHash(otp), expires_at: new Date(Date.now() + 10 * 60 * 1000).toISOString(), verified: false, created_by: req.user.email } });
     const result = await sendSms(phone, `Your BEKA verification code is ${otp}. It expires in 10 minutes.`, SMS_TYPE.otp);
     console.log(`[otp] sms to ***${phone.slice(-4)} ok=${result.ok} status=${result.status} skipped=${!!result.skipped}`);
     if (!result.ok) {
@@ -218,7 +224,7 @@ router.post("/verifyOTP", requireAuth, async (req, res) => {
     const phone = normalizeZambianPhone(req.body?.phoneNumber);
     const otp = String(req.body?.otp || "");
     if (!rateLimit(`verifyotp:${req.user.email}:${phone}`, 5, 10 * 60 * 1000).ok) return res.status(429).json({ error: "Too many attempts. Please wait a few minutes and try again." });
-    const record = await prisma.otpVerification.findFirst({ where: { phone, otp, verified: false, created_by: req.user.email }, orderBy: { created_date: "desc" } });
+    const record = await prisma.otpVerification.findFirst({ where: { phone, otp: otpHash(otp), verified: false, created_by: req.user.email }, orderBy: { created_date: "desc" } });
     if (!record) return res.status(400).json({ error: "Invalid code" });
     if (new Date(record.expires_at) < new Date()) return res.status(400).json({ error: "Code expired" });
     await prisma.otpVerification.update({ where: { id: record.id }, data: { verified: true } });
@@ -352,7 +358,8 @@ router.post("/checkEscalations", requireAuth, requireRole("super_admin", "admin"
   try { res.json({ success: true, escalated: await runEscalationOnce() }); } catch (e) { next(e); }
 });
 
-router.post("/sendAlertSMS", requireAuth, requireRole("super_admin", "admin", "responder"), async (req, res, next) => {
+// Sends free text from the official sender ID to any number, so only administrators may use it (and every send is logged).
+router.post("/sendAlertSMS", requireAuth, requireRole("super_admin", "admin"), async (req, res, next) => {
   try {
     if (!rateLimit(`alertsms:${req.user.email}`, 20, 60 * 60 * 1000).ok) return res.status(429).json({ error: "Too many messages" });
     const phone = normalizeZambianPhone(req.body?.phone);
@@ -591,6 +598,7 @@ router.post("/aiCaseAssist", requireAuth, requireRole("super_admin", "admin", "r
     const mode = ["summary", "reply", "triage"].includes(req.body?.mode) ? req.body.mode : "summary";
     const c = await prisma.case.findUnique({ where: { id: String(req.body?.case_id || "") } });
     if (!c) return res.status(404).json({ error: "Case not found" });
+    if (!caseInScope(req.user, c)) return res.status(403).json({ error: "This case belongs to another department" });
     if (!isAdmin(req.user) && c.assigned_responder && c.assigned_responder !== req.user.email) return res.status(403).json({ error: "Case is assigned to someone else" });
     if (!aiConfigured()) return res.status(503).json({ error: "AI is not configured on the server" });
     const out = await caseAssist(c, mode);
