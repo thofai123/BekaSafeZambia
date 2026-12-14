@@ -9,7 +9,7 @@ services:
       POSTGRES_PASSWORD: postgres
       POSTGRES_DB: beka
     ports:
-      - "5432:5432"
+      - "55432:5432"
     volumes:
       - beka_pgdata:/var/lib/postgresql/data
 
