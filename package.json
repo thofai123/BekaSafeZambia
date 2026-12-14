@@ -2,7 +2,10 @@
   "name": "beka-platform",
   "version": "1.0.0",
   "private": true,
-  "description": "BEKA \u2014 GBV emergency response platform (landing + app + backend + mobile)",
+  "engines": {
+    "node": ">=20.19"
+  },
+  "description": "BEKA — GBV emergency response platform (landing + app + backend + mobile)",
   "workspaces": [
     "app",
     "backend"

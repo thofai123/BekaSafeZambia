@@ -1,4 +1,3 @@
-import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 
 const PAGE_CSS = String.raw`
@@ -1063,29 +1062,7 @@ const PAGE_HTML = String.raw`<!-- NAV -->
   </div>
 </footer>`;
 
-export const Route = createFileRoute("/")({
-  head: () => ({
-    meta: [
-      { title: "Safe4All — GBV Emergency Response" },
-      { name: "description", content: "Safe4All is a secure, multilingual GBV emergency response platform connecting survivors to responders, shelters, and legal aid across Zambia." },
-      { property: "og:title", content: "Safe4All — GBV Emergency Response" },
-      { property: "og:description", content: "Secure, multilingual GBV emergency response across Zambia." },
-      { property: "og:type", content: "website" },
-      { property: "og:url", content: "/" },
-      { property: "og:image", content: "/app-preview.svg" },
-      { name: "twitter:image", content: "/app-preview.svg" },
-    ],
-    links: [
-      { rel: "canonical", href: "/" },
-      { rel: "preconnect", href: "https://fonts.googleapis.com" },
-      { rel: "preconnect", href: "https://fonts.gstatic.com", crossOrigin: "" },
-      { rel: "stylesheet", href: "https://fonts.googleapis.com/css2?family=Fredoka+One&family=Fredoka:wght@400;500;600;700&display=swap" },
-    ],
-  }),
-  component: Index,
-});
-
-function Index() {
+export function Home() {
   const [menuOpen, setMenuOpen] = useState(false);
 
   useEffect(() => {

@@ -2,6 +2,9 @@
   "name": "beka-backend",
   "version": "1.0.0",
   "private": true,
+  "engines": {
+    "node": ">=20.19"
+  },
   "type": "module",
   "scripts": {
     "dev": "node --watch src/index.js",
@@ -20,7 +23,7 @@
     "cors": "^2.8.5",
     "dotenv": "^16.4.7",
     "express": "^4.21.2",
-    "file-type": "^22.3.0",
+    "file-type": "^21.3.4",
     "jsonwebtoken": "^9.0.2",
     "multer": "^2.5.0",
     "nodemailer": "^10.6.1",

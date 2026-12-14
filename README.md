@@ -19,7 +19,7 @@ The survivor web app and staff console share one browser build. The public infor
 | Native app | Survivors and signed-in response staff | Install an Android preview APK or run Expo from `mobile/` | EAS preview APK, Android production bundle or signed iOS build |
 | Browser app and staff console | Survivors, responders, administrators | http://localhost:5173/beka/login or http://localhost:5173/console | Static `app/dist/` with client-side routing |
 | API | Both clients | http://localhost:8080/health | Node process running `backend/src/index.js` |
-| Public website | Visitors | http://localhost:3000 | Node SSR service serving `landing/dist/client` and `landing/dist/server` |
+| Public website | Visitors | http://localhost:3000 | Static pages in `landing/dist/client`, served by `landing/serve.mjs` (no dependencies) |
 
 ---
 
@@ -79,7 +79,7 @@ The schema retains the legacy `user` role. The staff role list contains only `re
 | --- | --- | --- |
 | Survivor PWA and staff console | React, React Router, Vite and Tailwind | Vite serves the browser app locally. A production build emits static files into `app/dist`. |
 | Native client | React Native, Expo SDK 54 and Expo Router | File-based screens live in `mobile/app`. EAS profiles control preview and signed production builds. |
-| Public website | React, TanStack Start, Vite and Hono | The landing service runs the server-rendered site and serves its client assets. |
+| Public website | React, Vite and Tailwind | The build prerenders one static HTML page per route. A small Node server with no dependencies serves them. |
 
 ### Backend
 
@@ -96,7 +96,7 @@ The schema retains the legacy `user` role. The staff role list contains only `re
 | PostgreSQL 16 | Local PostgreSQL service or the Compose database in development | Keep the connection URL with the backend and include the database in backups. |
 | Browser app and API | Static web host and Node process behind an HTTPS reverse proxy | Forward API requests and protected upload reads to Express. Preserve client-side route fallback. |
 | Evidence files | Backend upload directory on persistent storage | Restore file bytes and ownership metadata alongside database records. |
-| Public site | Separate Node SSR process | Deploy the client and server build output together. |
+| Public site | Separate small Node process | Deploy `landing/dist/client` with `landing/serve.mjs`. No `npm install` is needed on the server. |
 | Android and iOS | Expo/EAS and the operating system’s distribution channels | Use the project’s signing identities and a stable API URL for release builds. A quick tunnel is for device development. |
 
 ---
@@ -703,7 +703,7 @@ Record recovery contacts and credential locations in the operator’s secret sto
 
 ### Step 1 — Clone and install
 
-Choose a terminal on the computer where you will run BEKA. Install Git, Node.js 22.13 or newer in the 22.x line with npm, and either PostgreSQL 16 or Docker with Compose. The native PostgreSQL route works on Windows without WSL or Docker.
+Choose a terminal on the computer where you will run BEKA. Install Git, Node.js 20.19 or newer (20.x, 22.x or 24.x) with npm, and either PostgreSQL 16 or Docker with Compose. The native PostgreSQL route works on Windows without WSL or Docker.
 
 | System | Terminal | Local database options |
 | --- | --- | --- |
@@ -786,10 +786,10 @@ Install the resulting APK on the test phone. With Android platform-tools on your
 
 ### Step 6 — Build, deploy and prepare recovery
 
-For a shared VPS with Node 20, install a current patched Node 22.x (22.13 or later) in a BEKA-specific directory or container. Use that runtime for dependency installation, builds, migrations and both Node services. In a service definition set the executable to the absolute BEKA Node path and set its working directory to `backend/` or `landing/`. Existing applications can keep their configured Node paths.
+BEKA runs on Node.js 20.19 or newer, so it can share a VPS whose other applications use Node 20. Every package in both lockfiles accepts Node 20.19+, so `npm ci` installs without engine warnings. On a server short of memory, build the browser applications on another computer and copy `app/dist` and `landing/dist` across; the server then only needs `npm ci -w backend` for the API. In a service definition set the working directory to `backend/` or `landing/`.
 
 1. **Prepare a release.** Record the source revision and intended database. Provision the operator's HTTPS domains, persistent PostgreSQL database, evidence volume and service credentials. Review the legal/contact content and replace development URLs. Rotate previously exposed credentials before using real accounts.
-2. **Build the browser applications.** Install locked dependencies with `npm ci` and `npm --prefix landing ci`. Set the browser API base first, then run `npm run build`. Keep `app/dist` for the PWA and both `landing/dist/client` and `landing/dist/server` for the SSR site.
+2. **Build the browser applications.** Install locked dependencies with `npm ci` and `npm --prefix landing ci`. Set the browser API base first, then run `npm run build`. Keep `app/dist` for the PWA and `landing/dist/client` for the public website.
 3. **Upgrade the API.** Back up PostgreSQL and the complete upload directory; verify a restore on an isolated system. Set the production environment, generate the Prisma client, then run `npm run db:deploy`. Start the API using `npm run start:backend`. Start landing with `npm run start:landing`. Run both under the operator's process manager. Keep a single escalation loop unless multi-instance behavior has been tested.
 4. **Configure the reverse proxy.** Serve `app/dist` with an `index.html` fallback for `/beka/*` and `/console/*`. Forward `/api/` to Express with that prefix stripped. Forward `/uploads/` requests to Express so ownership or signed-link checks still run. Forward public website traffic to the landing Node service.
 5. **Build native releases.** Replace the quick tunnel in `mobile/app.json` with the production API, e.g. `https://<app-host>/api` for the proxy layout above. From `mobile/` run `npx eas-cli@latest build -p android --profile production` or `npx eas-cli@latest build -p ios --profile production`. Test the signed artifacts internally before submitting them. The [store submission notes](docs/STORE-SUBMISSION.md) describe the remaining owner tasks.
@@ -821,7 +821,7 @@ The browser and native clients call the same Express API. Prisma connects the AP
 | [app](app/README.md) | React, Vite, React Router, Tailwind | Routes in `src/App.jsx`, staff interface in `src/console/`, REST client in `src/api/client.js` |
 | [mobile](mobile/README.md) | Expo SDK 54, React Native, Expo Router | Screens in `app/`, request and device logic in `src/`, native settings in `app.json`, build profiles in `eas.json` |
 | [backend](backend/README.md) | Express, Prisma, PostgreSQL | HTTP handlers in `src/routes/`, entity authorization in `src/policies.js`, role and department rules in `src/lib/rbac.js` |
-| [landing](landing/README.md) | TanStack Start, React, Vite, Hono | Public routes in `src/routes/`, operator/contact details in `src/lib/legal-config.ts`, production entry in `serve.mjs` |
+| [landing](landing/README.md) | React, Vite, Tailwind, static prerender | Pages listed in `src/site.tsx`, operator/contact details in `src/lib/legal-config.ts`, production server in `serve.mjs` |
 | [Database schema](backend/prisma/schema.prisma) | Prisma models and database enums | Migrations in `backend/prisma/migrations/`; first-admin and department setup in `backend/prisma/seed.js` |
 | [Upgrade notes](docs/UPGRADE.md) | Earlier department migration and smoke checks | Read when upgrading an older installation |
 | [WhatsApp reference](docs/whatsapp-intake.md) | Archived intake conversation for future work | Incoming WhatsApp intake is disabled. The API returns HTTP 501. |
@@ -855,7 +855,7 @@ The default token lifetime is `7d`. Brevo SMTP defaults to `smtp-relay.brevo.com
 | --- | --- | --- |
 | Vite browser app | `VITE_API_BASE_URL` | Build-time public API prefix, normally `/api`. Start from [app/.env.example](app/.env.example). |
 | Vite development proxy | `BACKEND_URL` | Development process environment when forwarding to a different API target. |
-| Public SSR site | `HOST`, `PORT` | Landing service environment. Defaults are `0.0.0.0` and `3000`. |
+| Public website server | `HOST`, `PORT` | Landing service environment. Defaults are `0.0.0.0` and `3000`. |
 | Expo client | `expo.extra.apiUrl`, `expo.extra.eas.projectId` | Build configuration in [mobile/app.json](mobile/app.json). The API address must be reachable from the phone. |
 | EAS preview command | `EAS_SKIP_AUTO_FINGERPRINT` | Set to `1` in the optional WSL preview shortcut. Build profiles are in [mobile/eas.json](mobile/eas.json). |
 

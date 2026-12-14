@@ -1,4 +1,3 @@
-import { Link } from "@tanstack/react-router";
 import { LEGAL_VARS } from "../lib/legal-config";
 
 const CSS = `
@@ -24,9 +23,9 @@ export function LegalPage({ title, html }: { title: string; html: string }) {
       <style dangerouslySetInnerHTML={{ __html: CSS }} />
       <div className="legal-nav">
         <a href="/">← BEKA home</a>
-        <Link to="/terms">Terms</Link>
-        <Link to="/privacy">Privacy</Link>
-        <Link to="/cookies">Cookies</Link>
+        <a href="/terms">Terms</a>
+        <a href="/privacy">Privacy</a>
+        <a href="/cookies">Cookies</a>
       </div>
       <h1>{title}</h1>
       <div dangerouslySetInnerHTML={{ __html: fill(html) }} />

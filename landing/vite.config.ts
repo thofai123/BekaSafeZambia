@@ -1,24 +1,19 @@
 import { defineConfig } from "vite";
-import tsConfigPaths from "vite-tsconfig-paths";
 import tailwindcss from "@tailwindcss/vite";
 import viteReact from "@vitejs/plugin-react";
-import { tanstackStart } from "@tanstack/react-start/plugin/vite";
 
+// Static site build. `npm run build` runs three steps:
+//   1. vite build                    -> browser files in dist/client
+//   2. vite build --ssr ...          -> temporary renderer in dist/server
+//   3. node scripts/prerender.mjs    -> one HTML file per page, removes dist/server
 export default defineConfig({
   server: {
     port: 3000,
     host: true,
   },
-  plugins: [
-    tsConfigPaths({ projects: ["./tsconfig.json"] }),
-    tailwindcss(),
-    tanstackStart({
-      customViteReactPlugin: true,
-      // Redirect the bundled server entry to src/server.ts (SSR error wrapper).
-      server: { entry: "./src/server.ts" },
-      // Build a standalone Node server for VPS deployment.
-      target: "node-server",
-    }),
-    viteReact(),
-  ],
+  plugins: [tailwindcss(), viteReact()],
+  build: {
+    outDir: "dist/client",
+    emptyOutDir: true,
+  },
 });
