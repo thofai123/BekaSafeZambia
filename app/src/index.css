@@ -181,3 +181,9 @@
 .panic-pulse {
   animation: panic-pulse 2s infinite;
 }
+/* BEKA draws its own show/hide password button. Hide the browser's built-in
+   one (Edge, older IE) so password fields never show two eyes. */
+input[type="password"]::-ms-reveal,
+input[type="password"]::-ms-clear {
+  display: none;
+}
