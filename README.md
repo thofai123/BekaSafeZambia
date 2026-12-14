@@ -839,7 +839,7 @@ Use [backend/.env.example](backend/.env.example) for the starting keys. The API 
 | Backend | `DATABASE_URL`, `JWT_SECRET`, `JWT_EXPIRES_IN` | PostgreSQL connection, token signing secret and token lifetime. Production startup requires a signing secret of at least 32 characters. |
 | Backend | `NODE_ENV`, `PORT`, `CORS_ORIGINS` | Set production mode and allowed browser origins. The API defaults to port 8080. |
 | Initial seed | `SEED_ADMIN_EMAIL`, `SEED_ADMIN_PASSWORD` | Bootstrap the designated owner. The production seed requires a strong password of at least 12 characters. |
-| Backend email | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM` | Registration, reset, setup and admin sign-in codes. Keep admin MFA enabled in production. |
+| Backend email | `SMTP_HOST`, `SMTP_PORT`, `BREVO_SMTP_LOGIN`, `BREVO_SMTP_KEY`, `SMTP_FROM` | Brevo SMTP delivers registration, verification, password-reset, staff-invitation and administrator sign-in codes. Verify the sender in Brevo. Existing deployments can continue using `SMTP_USER` and `SMTP_PASS`. Keep admin MFA enabled in production. |
 | Backend SMS | `AFRICALA_API_TOKEN`, `SMS_SENDER_ID` | SMSala credentials and registered sender identity. The code defaults the sender to `ZCSIF`. |
 | Evidence | `UPLOAD_DIR`, `MAX_UPLOAD_BYTES`, `PUBLIC_UPLOAD_BASE` | Persistent storage path, size limit and URL prefix. The URL prefix must reach the protected Express handler. |
 | Backend integrations | `ESCALATION_MINUTES`, `GEMINI_API_KEY`, `GROQ_API_KEY`, `AI_ENABLED` | Escalation threshold and optional AI configuration. Review external data processing before enabling AI for real cases. |
@@ -847,7 +847,7 @@ Use [backend/.env.example](backend/.env.example) for the starting keys. The API 
 | Consent | `CONSENT_VERSION` | Identifies the consent text version recorded by account flows. |
 | AI models | `GEMINI_MODEL`, `GEMINI_FALLBACK_MODEL`, `GROQ_MODEL`, `AI_TIMEOUT_MS` | Optional model and timeout overrides. Check provider availability for the configured models. |
 
-The default token lifetime is `7d`. SMTP defaults to port `587`. Administrator MFA is enabled unless `ADMIN_MFA=off`. The default AI request timeout is `12000` milliseconds. The example environment sets the upload limit to 25 MiB. If `MAX_UPLOAD_BYTES` is absent, the route falls back to 8 MiB. The `LLM_PROVIDER` entry in the example is a legacy placeholder. Configure the provider-specific keys above for the current AI implementation.
+The default token lifetime is `7d`. Brevo SMTP defaults to `smtp-relay.brevo.com:587`. Set `BREVO_SMTP_LOGIN` to the SMTP login from Brevo, `BREVO_SMTP_KEY` to its SMTP key and `SMTP_FROM` to a sender verified in Brevo. Keep secrets in the backend environment rather than source control. Email requests now return an error when the provider is missing or rejects delivery. Administrator MFA is enabled unless `ADMIN_MFA=off`. The default AI request timeout is `12000` milliseconds. The example environment sets the upload limit to 25 MiB. If `MAX_UPLOAD_BYTES` is absent, the route falls back to 8 MiB. The `LLM_PROVIDER` entry in the example is a legacy placeholder. Configure the provider-specific keys above for the current AI implementation.
 
 ### Browser, public website and native builds
 

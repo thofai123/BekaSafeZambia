@@ -15,7 +15,7 @@ export default function Register() {
   const go = async () => {
     if (f.password !== f.confirm) return setErr("Passwords do not match");
     setBusy(true); setErr("");
-    try { const email = f.email.trim().toLowerCase(); await register(email, f.password, f.name.trim()); router.push({ pathname: "/verify", params: { email } }); }
+    try { const email = f.email.trim().toLowerCase(); const result = await register(email, f.password, f.name.trim()); router.push({ pathname: "/verify", params: { email, delivery: result.otp_sent ? "sent" : "failed", message: result.email_error || "" } }); }
     catch (e) { setErr(e.message); }
     setBusy(false);
   };

@@ -10,19 +10,20 @@ import AuthLayout from "@/components/AuthLayout";
 export default function ForgotPassword() {
   const [email, setEmail] = useState("");
   const [loading, setLoading] = useState(false);
-  const [sent, setSent] = useState(false);
+  const [error, setError] = useState("");
   const navigate = useNavigate();
 
   const handleSubmit = async (e) => {
     e.preventDefault();
     setLoading(true);
+    setError("");
     try {
       await apiClient.auth.resetPasswordRequest(email);
-    } catch {
-      // Always show success regardless
+      navigate(`/beka/reset-password?email=${encodeURIComponent(email)}`);
+    } catch (err) {
+      setError(err.message || "We couldn't send your reset code. Please try again shortly.");
     } finally {
       setLoading(false);
-      navigate(`/beka/reset-password?email=${encodeURIComponent(email)}`);
     }
   };
 
@@ -37,12 +38,8 @@ export default function ForgotPassword() {
         </Link>
       }
     >
-      {sent ? (
-        <p className="text-sm text-foreground text-center">
-          If an account exists with that email, you'll receive a password reset link shortly.
-        </p>
-      ) : (
-        <form onSubmit={handleSubmit} className="space-y-4">
+      <form onSubmit={handleSubmit} className="space-y-4">
+          {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
           <div className="space-y-2">
             <Label htmlFor="email">Email address</Label>
             <div className="relative">
@@ -70,8 +67,7 @@ export default function ForgotPassword() {
               "Send reset code"
             )}
           </Button>
-        </form>
-      )}
+      </form>
     </AuthLayout>
   );
 }

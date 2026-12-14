@@ -55,7 +55,7 @@ export default function People() {
                         <DropdownMenuTrigger asChild><Button variant="ghost" size="icon" aria-label={`Actions for ${s.email}`}><MoreHorizontal className="h-4 w-4" /></Button></DropdownMenuTrigger>
                         <DropdownMenuContent align="end">
                           <DropdownMenuItem onClick={() => setEdit({ ...s })}>Edit details</DropdownMenuItem>
-                          <DropdownMenuItem onClick={() => act(() => fn("adminResendInvite", { user_id: s.id }), () => "Invitation sent again")}>Resend invite</DropdownMenuItem>
+                          <DropdownMenuItem onClick={() => act(() => fn("adminResendInvite", { user_id: s.id }), (r) => (r.invite_sent ? "Invitation sent again" : "Invitation could not be emailed. Check Brevo configuration."))}>Resend invite</DropdownMenuItem>
                           <DropdownMenuItem className={s.suspended ? "" : "text-red-600"} onClick={() => {
                             if (!s.suspended && !window.confirm(`Suspend ${s.full_name || s.email}? They will be signed out and their open cases return to the queue.`)) return;
                             act(() => fn("adminSetSuspended", { user_id: s.id, suspended: !s.suspended }), (r) => (s.suspended ? "Account restored" : `Suspended. ${r.released_cases} case(s) returned to the queue.`));

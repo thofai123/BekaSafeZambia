@@ -13,7 +13,7 @@ import { isAdmin, isStaff } from "../policies.js";
 import { isSuper, canManageRole, canManageUser, caseInScope, caseDeptWhere, routeDepartment } from "../lib/rbac.js";
 import crypto from "node:crypto";
 import { hashPassword } from "../auth.js";
-import { sendEmail, passwordResetEmailHtml } from "../lib/email.js";
+import { sendEmail, staffSetupEmailHtml } from "../lib/email.js";
 
 const router = express.Router();
 
@@ -383,8 +383,7 @@ async function issueSetupCode(tx, email) {
   return code;
 }
 async function emailSetupCode(email, code) {
-  if (process.env.NODE_ENV !== "production") console.log(`[dev] staff setup code for ${email}: ${code}`);
-  return sendEmail({ to: email, subject: "BEKA — your staff account is ready", html: passwordResetEmailHtml(code) });
+  return sendEmail({ to: email, subject: "BEKA — your staff account is ready", html: staffSetupEmailHtml(code) });
 }
 
 // Staff the caller is allowed to see: a super admin sees everyone, an admin sees their own department.

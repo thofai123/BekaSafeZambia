@@ -47,7 +47,10 @@ export function AuthProvider({ children }) {
       return startSession(res);
     },
     login2fa: async (email, password, code) => startSession(await api("POST", "/auth/login-2fa", { email, password, code })),
-    register: async (email, password, full_name) => startSession(await api("POST", "/auth/register", { email, password, full_name, accept_terms: true })),
+    register: async (email, password, full_name) => {
+      const result = await api("POST", "/auth/register", { email, password, full_name, accept_terms: true });
+      return { ...(await startSession(result)), otp_sent: result.otp_sent, email_error: result.email_error };
+    },
     acceptTerms: async () => { await api("POST", "/auth/consent", { accept_terms: true }); return refresh(); },
     verifyEmail: async (email, otp) => startSession(await api("POST", "/auth/verify-otp", { email, otp })),
     logout: async () => { await unregisterPush().catch(() => {}); await api("POST", "/auth/logout-all").catch(() => {}); await signOutLocal(); },

@@ -40,15 +40,15 @@ export default function ResetPassword() {
       <AuthLayout
         icon={AlertTriangle}
         title="Invalid reset link"
-        subtitle="This password reset link is missing or invalid"
+        subtitle="The email address for your password reset is missing"
         footer={
           <Link to="/beka/forgot-password" className="text-primary font-medium hover:underline">
-            Request a new link
+            Request a new code
           </Link>
         }
       >
         <p className="text-sm text-foreground text-center">
-          The link you used appears to be incomplete. Please request a new password reset email.
+          Enter your email address to request a new password reset code.
         </p>
       </AuthLayout>
     );

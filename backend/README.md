@@ -8,7 +8,7 @@ Follow the [root setup](../README.md#run-locally-in-wsl) for installation, migra
 | --- | --- |
 | `DATABASE_URL`, `JWT_SECRET` | Database connection and token signing. Use at least 32 random characters for the production signing secret. |
 | `PORT`, `NODE_ENV`, `CORS_ORIGINS` | Listener port, runtime mode and comma-separated browser origins. |
-| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM` | Delivery of email verification, password resets and staff codes. |
+| `SMTP_HOST`, `SMTP_PORT`, `BREVO_SMTP_LOGIN`, `BREVO_SMTP_KEY`, `SMTP_FROM` | Brevo SMTP delivery of account verification, password resets, admin codes and staff invitations. The sender address must be verified in Brevo. `SMTP_USER` and `SMTP_PASS` remain supported for existing deployments. |
 | `AFRICALA_API_TOKEN`, `SMS_SENDER_ID` | SMS delivery. |
 | `GEMINI_API_KEY`, `GROQ_API_KEY` | Optional server-side AI providers. |
 | `UPLOAD_DIR` | Persistent storage for evidence files served through the API. |

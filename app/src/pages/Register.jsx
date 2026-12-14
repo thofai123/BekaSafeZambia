@@ -45,8 +45,9 @@ export default function Register() {
     if (!agreed) { setError("Please agree to the Terms and Privacy Policy"); return; }
     setLoading(true);
     try {
-      await apiClient.auth.register({ email, password, full_name: name });
+      const result = await apiClient.auth.register({ email, password, full_name: name });
       setStep(STEPS.OTP);
+      if (!result.otp_sent) setError(result.email_error || "We couldn't send your code. Check your email address or try Resend code.");
     } catch (err) {
       setError(err.message || "Registration failed");
     } finally {

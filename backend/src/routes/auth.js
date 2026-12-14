@@ -29,7 +29,6 @@ async function issueEmailCode(email, createdBy, minutes) {
   await prisma.twoFactorCode.create({
     data: { user_email: email, code_hash: await hashPassword(code), expires_at: new Date(Date.now() + minutes * 60 * 1000).toISOString(), created_by: createdBy },
   });
-  if (process.env.NODE_ENV !== "production") console.log(`[dev] ${createdBy} code for ${email}: ${code}`);
   return code;
 }
 
@@ -53,9 +52,11 @@ router.post("/register", async (req, res, next) => {
     });
     const code = await issueEmailCode(email, email, 10);
     const r = await sendEmail({ to: email, subject: "BEKA — Verify your email", html: otpEmailHtml(code) });
-    if (!r.ok) console.error(`[register] OTP email failed:`, r.error || "SMTP not configured");
     // Sign the new user in straight away so the app can continue onboarding.
-    res.status(201).json({ ...publicUser(user), access_token: signToken(user), otp_sent: r.ok });
+    res.status(201).json({
+      ...publicUser(user), access_token: signToken(user), otp_sent: r.ok,
+      ...(r.ok ? {} : { email_error: r.error || "We couldn't send your verification code. Use Resend code to try again." }),
+    });
   } catch (e) { next(e); }
 });
 
@@ -80,7 +81,7 @@ router.post("/login", async (req, res, next) => {
     if ((user.role === "admin" || user.role === "super_admin") && ADMIN_MFA) {
       const code = await issueEmailCode(email, "admin-login", 10);
       const r = await sendEmail({ to: email, subject: "BEKA — Administrator sign-in code", html: otpEmailHtml(code) });
-      if (!r.ok) return res.status(503).json({ message: "Could not send the sign-in code. Check email settings, or set ADMIN_MFA=off temporarily." });
+      if (!r.ok) return res.status(503).json({ message: r.error || "We couldn't send the sign-in code. Please try again shortly." });
       return res.json({ mfa_required: true, email });
     }
     res.json({ access_token: signToken(user), ...publicUser(user) });
@@ -212,8 +213,8 @@ router.post("/resend-otp", async (req, res, next) => {
     if (!user) return res.json({ success: true, delivered: true });
     const code = await issueEmailCode(email, email, 10);
     const r = await sendEmail({ to: email, subject: "BEKA — Verify your email", html: otpEmailHtml(code) });
-    if (!r.ok) console.error(`[resend-otp] email failed:`, r.error || "SMTP not configured");
-    res.json({ success: true, delivered: r.ok });
+    if (!r.ok) return res.status(503).json({ message: r.error || "We couldn't resend your verification code. Please try again shortly." });
+    res.json({ success: true, delivered: true });
   } catch (e) { next(e); }
 });
 
@@ -226,7 +227,8 @@ router.post("/reset-password/request", async (req, res, next) => {
     const user = email ? await prisma.user.findUnique({ where: { email } }) : null;
     if (user) {
       const code = await issueEmailCode(email, "password-reset", 15);
-      await sendEmail({ to: email, subject: "BEKA — Password Reset Code", html: passwordResetEmailHtml(code) });
+      const result = await sendEmail({ to: email, subject: "BEKA — Password Reset Code", html: passwordResetEmailHtml(code) });
+      if (!result.ok) return res.status(503).json({ message: result.error || "We couldn't send your reset code. Please try again shortly." });
     }
     res.json({ success: true });
   } catch (e) { next(e); }
