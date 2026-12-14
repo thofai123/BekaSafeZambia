@@ -155,6 +155,9 @@ h1 .highlight-amber{color:var(--amber-bright)}
 .install-hint[hidden]{display:none}
 .install-hint strong{color:var(--red-bright);font-weight:700}
 
+.get-app-alt{position:relative;z-index:1;margin:-2.2rem auto 2.4rem;max-width:30rem;font-size:0.85rem;line-height:1.5;color:var(--red);opacity:0.85}
+.get-app-alt[hidden]{display:none}
+.get-app-alt a{color:var(--red-bright);font-weight:600;text-decoration:underline;text-underline-offset:2px}
 .taglines{position:relative;z-index:1;display:flex;gap:0.4rem 1.5rem;flex-wrap:wrap;justify-content:center;max-width:600px}
 .tagline{font-size:0.78rem;color:var(--dim)}
 .tagline b{color:var(--amber);font-style:normal;font-weight:700;margin-right:0.3rem;font-size:0.7rem;letter-spacing:0.04em}
@@ -443,6 +446,7 @@ footer{background:rgba(192,57,15,0.08);border-top:1px solid var(--border);paddin
   .phone-shot.mid{transform:none;animation:none}
   .phone-shot:hover,.phone-shot.mid:hover{transform:none}
   .cta-btn{padding:0.85rem 1.8rem;font-size:0.95rem;margin-bottom:1.5rem}
+  .get-app-alt{margin:-0.7rem auto 1.6rem;font-size:0.8rem}
   .taglines{gap:0.3rem 1rem}
   .tagline{font-size:0.74rem}
   .store-badges{gap:0.5rem}
@@ -629,8 +633,9 @@ const PAGE_HTML = String.raw`<!-- NAV -->
 
   <a id="get-app-hero" href="https://app.safe4all.online" target="_blank" rel="noopener" class="cta-btn">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-    Get BEKA Free
+    <span id="get-app-hero-label">Get BEKA Free</span>
   </a>
+  <p id="get-app-alt" class="get-app-alt" hidden></p>
 
   <div class="taglines">
     <span class="tagline"><b>Bemba</b> Tapali ukwikalafye.</span>
@@ -1096,6 +1101,29 @@ export function Home() {
       ? window.location.protocol + "//" + window.location.hostname + ":5173/beka/"
       : "https://app.safe4all.online/beka/");
     document.querySelectorAll<HTMLAnchorElement>('a[href="https://app.safe4all.online"]').forEach(a => { a.href = appUrl; });
+
+    // "Get BEKA": Android phones download the app (APK); iPhones and computers open the web app.
+    const apkUrl = import.meta.env.VITE_ANDROID_APK_URL || "/downloads/beka.apk";
+    const ua = navigator.userAgent;
+    const isAndroid = /Android/i.test(ua);
+    const isIOS = /iPhone|iPad|iPod/i.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
+    const getApp = document.getElementById("get-app-hero") as HTMLAnchorElement | null;
+    const getAppLabel = document.getElementById("get-app-hero-label");
+    const getAppAlt = document.getElementById("get-app-alt");
+    if (getApp && getAppLabel && getAppAlt) {
+      if (isAndroid) {
+        getApp.href = apkUrl;
+        getApp.setAttribute("download", "beka.apk");
+        getApp.removeAttribute("target");
+        getAppLabel.textContent = "Get BEKA for Android";
+        getAppAlt.innerHTML = 'Downloads the app. If Android asks, allow installs from your browser. Prefer not to install? <a href="' + appUrl + '" target="_blank" rel="noopener">Use the web app</a>.';
+      } else if (isIOS) {
+        getAppAlt.innerHTML = "Opens the web app. To keep it on your home screen, tap <strong>Share</strong>, then <strong>Add to Home Screen</strong>.";
+      } else {
+        getAppAlt.innerHTML = 'Opens the web app. On an Android phone? <a href="' + apkUrl + '" download="beka.apk">Download the app</a>.';
+      }
+      getAppAlt.hidden = false;
+    }
 
     const nav = document.getElementById("nav");
     const onScroll = () => {
