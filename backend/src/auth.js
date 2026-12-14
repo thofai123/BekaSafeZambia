@@ -58,7 +58,7 @@ export async function attachUser(req, _res, next) {
       const claims = verifyToken(token);
       const u = await prisma.user.findUnique({ where: { id: claims.sub } });
       if (u && !u.deleted_at && !u.suspended && (u.token_version || 0) === (claims.tv || 0)) {
-        req.user = { sub: u.id, id: u.id, email: u.email, role: u.role, full_name: u.full_name };
+        req.user = { sub: u.id, id: u.id, email: u.email, role: u.role, full_name: u.full_name, department_id: u.department_id ?? null };
       }
     } catch {
       // invalid/expired token -> anonymous
