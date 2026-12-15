@@ -1,11 +1,12 @@
-import React, { useEffect, useState } from "react";
-import { View, Pressable, Keyboard, Platform, StyleSheet } from "react-native";
+import React, { useEffect, useRef, useState } from "react";
+import { View, Pressable, Keyboard, Platform, StyleSheet, Animated } from "react-native";
 import { Tabs } from "expo-router";
 import { BlurView } from "expo-blur";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Home, HandHeart, MessageCircleHeart, Users, Settings } from "lucide-react-native";
 import { C } from "../../src/theme";
 import { Text, TabInset } from "../../src/ui";
+import { run, onRunChange, reduceMotionNow } from "../../src/transition";
 
 // Floating frosted bar. Five equal columns, so the middle one is exactly centred. Every tab is an
 // icon with its name underneath; the active one turns orange. Talk is the larger orange circle.
@@ -40,6 +41,23 @@ function Item({ tab, active, go }) {
 function TabBar({ state, navigation }) {
   const ins = useSafeAreaInsets(); const current = state.routes[state.index]?.name;
   const [kb, setKb] = useState(false);
+  // After a login the bar waits below the screen edge and springs up as the cover lifts.
+  // Once per run; never otherwise.
+  const away = BAR_H + Math.max(ins.bottom, 10) + 40;
+  const [slide] = useState(() => !run.homePlayed && (run.cover === "covering" || run.cover === "covered") && reduceMotionNow() !== true);
+  const y = useRef(new Animated.Value(slide ? away : 0)).current;
+  useEffect(() => {
+    if (!slide) return;
+    let done = false;
+    const go = () => {
+      if (done || (run.cover !== "lifting" && run.cover !== "idle")) return;
+      done = true;
+      Animated.spring(y, { toValue: 0, damping: 18, stiffness: 180, mass: 0.9, delay: 120, useNativeDriver: true }).start();
+    };
+    const unsub = onRunChange(go);
+    go();
+    return unsub;
+  }, []);
   useEffect(() => {
     const a = Keyboard.addListener(Platform.OS === "ios" ? "keyboardWillShow" : "keyboardDidShow", () => setKb(true));
     const b = Keyboard.addListener(Platform.OS === "ios" ? "keyboardWillHide" : "keyboardDidHide", () => setKb(false));
@@ -48,7 +66,7 @@ function TabBar({ state, navigation }) {
   if (kb) return <View style={{ height: 0 }} />;
   return (
     <View pointerEvents="box-none" style={{ height: 0 }}>
-      <View pointerEvents="box-none" style={{ position: "absolute", left: 14, right: 14, bottom: Math.max(ins.bottom, 10) + 4, height: BAR_H }}>
+      <Animated.View pointerEvents="box-none" style={{ position: "absolute", left: 14, right: 14, bottom: Math.max(ins.bottom, 10) + 4, height: BAR_H, transform: [{ translateY: y }] }}>
         <View style={[StyleSheet.absoluteFill, { borderRadius: 36, overflow: "hidden", borderWidth: StyleSheet.hairlineWidth, borderColor: C.navBorder, shadowColor: "#000" }]}>
           {Platform.OS === "ios" ? <BlurView intensity={50} tint={C.scheme} style={StyleSheet.absoluteFill} /> : null}
           <View style={[StyleSheet.absoluteFill, { backgroundColor: Platform.OS === "ios" ? C.nav : C.scheme === "dark" ? "rgba(30,24,20,0.98)" : "rgba(255,246,238,0.98)" }]} />
@@ -56,7 +74,7 @@ function TabBar({ state, navigation }) {
         <View style={{ flex: 1, flexDirection: "row", paddingHorizontal: 4 }}>
           {TABS.map((t) => <Item key={t.name} tab={t} active={current === t.name} go={(n) => navigation.navigate(n)} />)}
         </View>
-      </View>
+      </Animated.View>
     </View>
   );
 }

@@ -15,6 +15,7 @@ import { Screen, Text, Btn, TabInset } from "../../src/ui";
 import { C, E } from "../../src/theme";
 import { toast } from "../../src/toast";
 import { useScreenshotGuard } from "../../src/prefs";
+import { homeEntranceMode, screenRevealed, homeEntranceStarted, onRunChange, reduceMotion } from "../../src/transition";
 
 const HOLD_MS = 2500;
 const CLIP_MS = 20000;
@@ -62,9 +63,44 @@ function Tagline() {
   );
 }
 
+// Entrance, once per app run, for survivors on Home: the tagline drops in, HELP grows into place
+// and the bottom block rises, 60 ms apart, all within about 600 ms. Opacity and transform only,
+// on the native driver, so nothing shifts and every control can be touched from the first frame.
+// HELP never starts invisible. After a login it waits for the cover to lift; on a cold start it
+// is only a short fade as the splash leaves.
+function useHomeEntrance(eligible) {
+  const [mode] = useState(() => (eligible ? homeEntranceMode() : "none"));
+  const v = useRef([0, 1, 2].map(() => new Animated.Value(mode === "none" ? 1 : 0))).current;
+  const [reduce, setReduce] = useState(false);
+  useEffect(() => {
+    if (mode === "none") return;
+    let started = false;
+    let unsub = () => {};
+    reduceMotion().then((r) => {
+      setReduce(r);
+      const go = () => {
+        if (started || !screenRevealed(mode)) return;
+        started = true; unsub(); homeEntranceStarted();
+        const quick = r || mode === "fade";
+        Animated.stagger(quick ? 0 : 60, v.map((x) => Animated.timing(x, { toValue: 1, duration: r ? 120 : quick ? 220 : 420, easing: E.out, useNativeDriver: true }))).start();
+      };
+      unsub = onRunChange(go);
+      go();
+    });
+    return () => unsub();
+  }, []);
+  const move = mode === "full" && !reduce;
+  return {
+    tagline: { opacity: v[0], transform: move ? [{ translateY: v[0].interpolate({ inputRange: [0, 1], outputRange: [-8, 0] }) }] : [] },
+    help: { opacity: v[1].interpolate({ inputRange: [0, 1], outputRange: [0.35, 1] }), transform: move ? [{ scale: v[1].interpolate({ inputRange: [0, 1], outputRange: [0.92, 1] }) }] : [] },
+    bottom: { opacity: v[2], transform: move ? [{ translateY: v[2].interpolate({ inputRange: [0, 1], outputRange: [16, 0] }) }] : [] },
+  };
+}
+
 export default function Home() {
   useScreenshotGuard();
   const { user } = useAuth();
+  const enter = useHomeEntrance(!!user && (user.role === "survivor" || user.role === "user"));
   const [quietNotice, setQuietNotice] = useState("");
   const router = useRouter(); const tab = useContext(TabInset);
   const [silent, setSilent] = useState(false);
@@ -159,10 +195,10 @@ export default function Home() {
 
   return (
     <Screen right={quickExit} scroll={false} pad={false}>
-      <View style={{ alignItems: "center", paddingTop: 12 }}><Tagline /></View>
+      <Animated.View style={[{ alignItems: "center", paddingTop: 12 }, enter.tagline]}><Tagline /></Animated.View>
 
       <View style={{ flex: 1, alignItems: "center", justifyContent: "center", paddingHorizontal: 20 }}>
-        <View style={{ width: SIZE + 110, height: SIZE + 110, alignItems: "center", justifyContent: "center" }}>
+        <Animated.View style={[{ width: SIZE + 110, height: SIZE + 110, alignItems: "center", justifyContent: "center" }, enter.help]}>
           <Breathe />
           <Pressable onPressIn={begin} onPressOut={cancel} disabled={state !== "idle" || countdown.seconds !== null} accessibilityRole="button" accessibilityLabel="Help. Press and hold for 3 seconds to send an alert."
             style={{ width: SIZE, height: SIZE, borderRadius: SIZE / 2, alignItems: "center", justifyContent: "center", overflow: "hidden", shadowColor: C.primary, shadowOpacity: C.scheme === "dark" ? 0.5 : 0.35, shadowRadius: pressing ? 26 : 20, shadowOffset: { width: 0, height: 8 }, elevation: 12, transform: [{ scale: pressing ? 0.96 : 1 }] }}>
@@ -176,10 +212,10 @@ export default function Home() {
               <Text style={{ color: "#1A0F08", fontSize: 46, fontWeight: "800", letterSpacing: -0.5 }}>HELP</Text>
             </>)}
           </Pressable>
-        </View>
+        </Animated.View>
       </View>
 
-      <View style={{ paddingHorizontal: 20, paddingBottom: tab + 4 }}>
+      <Animated.View style={[{ paddingHorizontal: 20, paddingBottom: tab + 4 }, enter.bottom]}>
         {quietNotice ? <Text>{quietNotice}</Text> : null}
         {tracking ? (
           <View style={{ flexDirection: "row", alignItems: "center", backgroundColor: C.card, borderRadius: 16, paddingVertical: 10, paddingLeft: 16, paddingRight: 8, marginBottom: 14 }}>
@@ -199,7 +235,7 @@ export default function Home() {
             </Pressable>
           ))}
         </View>
-      </View>
+      </Animated.View>
 
       {countdown.seconds !== null ? (
         <View style={{ position: "absolute", left: 0, right: 0, top: 0, bottom: 0, backgroundColor: C.bg, alignItems: "center", justifyContent: "center", paddingHorizontal: 32 }}>

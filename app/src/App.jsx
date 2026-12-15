@@ -1,4 +1,5 @@
 import { useEffect, lazy, Suspense } from 'react';
+import { signalAppReady } from '@/lib/boot';
 import { AnimatePresence } from 'framer-motion';
 import { useLocation } from 'react-router-dom';
 import { Toaster } from "@/components/ui/toaster"
@@ -59,6 +60,12 @@ const AUTH_ROUTE_PATHS = ['/beka/login', '/beka/register', '/beka/forgot-passwor
 const AuthenticatedApp = () => {
   const { isLoadingAuth, isLoadingPublicSettings, authError, isAuthenticated, navigateToLogin, user } = useAuth();
   const location = useLocation();
+
+  // Tells the splash and the after-login cover that the real page is on screen. Not sent when
+  // the person is about to be redirected to the login page, so the splash carries on there.
+  const willRender = !isLoadingAuth && !isLoadingPublicSettings && (isAuthenticated || !!authError);
+  const standalone = location.pathname === '/beka/live' || AUTH_ROUTE_PATHS.includes(location.pathname);
+  useEffect(() => { if (willRender || standalone) signalAppReady(); }, [willRender, standalone]);
 
   if (location.pathname === '/beka/live') {
     return (

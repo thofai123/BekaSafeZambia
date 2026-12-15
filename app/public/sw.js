@@ -1,10 +1,10 @@
 // BEKA service worker — offline support with fresh app shell updates.
-const VERSION = "v6-2026-12-09";
+const VERSION = "v7-2026-12-15";
 const SHELL_CACHE = `beka-shell-${VERSION}`;
 const DATA_CACHE = `beka-data-${VERSION}`;
 const ASSET_CACHE = `beka-assets-${VERSION}`;
 
-const SHELL_URLS = ["/", "/beka/", "/beka/contacts", "/beka/resources", "/index.html", "/manifest.json"];
+const SHELL_URLS = ["/", "/beka/", "/beka/contacts", "/beka/resources", "/index.html", "/manifest.json", "/boot.js"];
 const DEV_PATHS = ["/src/", "/node_modules/.vite/", "/@vite", "/@react-refresh"];
 
 self.addEventListener("install", (event) => {

@@ -1,5 +1,6 @@
 import { useState, useRef, useEffect } from "react";
 import { Link } from "react-router-dom";
+import { motion, useReducedMotion } from "framer-motion";
 import { FileText, FolderOpen } from "lucide-react";
 import { useAuth } from "@/lib/AuthContext";
 import { useToast } from "@/components/ui/use-toast";
@@ -7,6 +8,8 @@ import { Switch } from "@/components/ui/switch";
 import { submitPanic } from "@/lib/emergencyQueue";
 import { getSessionId } from "@/lib/app-params";
 import { haptic } from "@/lib/haptics";
+import { homeEntranceMode, homeRevealed, homeEntranceStarted, onBootChange } from "@/lib/boot";
+import { spring, fade, reducedFade, stagger } from "@/lib/motion";
 
 const TAGLINES = [
 { text: "Tapali ukwikalafye.", lang: "Bemba" },
@@ -15,8 +18,49 @@ const TAGLINES = [
 { text: "Ha mu inzi mwanaa.", lang: "Lozi" },
 { text: "Tamwena bene.", lang: "Kaonde" }];
 
+// Entrance, once per session: the tagline drops in, the HELP group grows into place and the
+// bottom block rises, 60 ms apart, within about 600 ms. Only wrapper elements move (never the HELP
+// button or its handlers), with transform and opacity, so nothing blocks touches. HELP never
+// starts invisible. Right after a login it waits for the cover to lift; otherwise it is a short fade.
+function useHomeEntrance(eligible) {
+  const reduce = useReducedMotion();
+  const [mode] = useState(() => (eligible ? homeEntranceMode() : "none"));
+  const [go, setGo] = useState(false);
+  useEffect(() => {
+    if (mode === "none") return undefined;
+    let started = false;
+    const start = () => {
+      if (started || !homeRevealed()) return;
+      started = true;
+      homeEntranceStarted();
+      setGo(true);
+    };
+    const unsub = onBootChange(start);
+    start();
+    return unsub;
+  }, [mode]);
+  if (mode === "none") return () => ({});
+  const move = mode === "full" && !reduce;
+
+  const hidden = [
+    { opacity: 0, y: move ? -8 : 0 },
+    { opacity: 0.35, scale: move ? 0.92 : 1 },
+    { opacity: 0, y: move ? 16 : 0 },
+  ];
+  const shown = [{ opacity: 1, y: 0 }, { opacity: 1, scale: 1 }, { opacity: 1, y: 0 }];
+  // Not relying on `initial`: the route wrapper's AnimatePresence (initial={false}) switches it
+  // off. Until the screen is uncovered the hidden state is applied instantly instead.
+  return (i) => ({
+    initial: false,
+    animate: go ? shown[i] : hidden[i],
+    // Springs for the state change after a login; a plain fade otherwise; no stagger when reduced.
+    transition: !go ? { duration: 0 } : reduce ? reducedFade : move ? { ...spring, delay: i * stagger } : fade,
+  });
+}
+
 export default function Dashboard() {
   const { user } = useAuth();
+  const enter = useHomeEntrance(!!user);
   const { toast } = useToast();
   const [silent, setSilent] = useState(false);
   const [tag, setTag] = useState(0);
@@ -81,8 +125,8 @@ export default function Dashboard() {
     finally { change("idle"); }
   }
   return <div className="min-h-[calc(100dvh-11rem)] px-5 flex flex-col justify-between gap-5">
-    <div className="text-center pt-3"><h1 className="text-lg text-primary font-semibold">{TAGLINES[tag].text}</h1><p className="text-muted-foreground text-xs uppercase tracking-widest mt-1">{TAGLINES[tag].lang}</p></div>
-    <div className="flex justify-center items-center min-h-[280px]">
+    <motion.div {...enter(0)} className="text-center pt-3"><h1 className="text-lg text-primary font-semibold">{TAGLINES[tag].text}</h1><p className="text-muted-foreground text-xs uppercase tracking-widest mt-1">{TAGLINES[tag].lang}</p></motion.div>
+    <motion.div {...enter(1)} className="flex justify-center items-center min-h-[280px]">
       {typeof phase === "number" ? <div className="text-center space-y-4" role="alert">
         <h2 className="text-xl font-bold">Sending emergency alert in</h2>
         <p className="text-6xl font-bold">{phase}</p>
@@ -101,13 +145,13 @@ export default function Dashboard() {
         style={{ boxShadow: "0 0 0 16px #f9731620, 0 0 0 34px #f9731612, 0 8px 32px #f9731666" }}>
         {phase === "sending" ? "Sending alert..." : <><span className="font-bold tracking-[2px] text-xs">HOLD TO GET</span><strong className="text-[46px] leading-tight">HELP</strong></>}
       </button>}
-    </div>
-    <div className="space-y-4">
+    </motion.div>
+    <motion.div {...enter(2)} className="space-y-4">
       {notice && <p role="status">{notice}</p>}
       <div className="flex items-center justify-between"><label htmlFor="silent"><strong>Silent mode</strong><span className="block text-sm text-muted-foreground">No vibration or sound when you trigger</span></label>
         <Switch id="silent" checked={silent} disabled={phase !== "idle"} onCheckedChange={setSilent} /></div>
       <div className="grid grid-cols-2 gap-3">{[["Report", FileText, "report"], ["My cases", FolderOpen, "cases"]].map(([label, Icon, path]) =>
         <Link key={path} to={"/beka/" + path} className="flex justify-center items-center gap-2 bg-card p-4 rounded-2xl font-semibold"><Icon className="text-primary" size={20} />{label}</Link>)}</div>
-    </div>
+    </motion.div>
   </div>;
 }

@@ -1,7 +1,8 @@
 // Shared UI kit. Warm neutrals, one orange accent, the system font, large titles, grouped lists
 // and bottom sheets. Every screen builds on these.
 import React, { createContext, useContext, useEffect, useRef, useState } from "react";
-import { View, Text as RNText, TextInput, Pressable, ScrollView, ActivityIndicator, StyleSheet, KeyboardAvoidingView, Platform, RefreshControl, Dimensions, Modal, Animated, Keyboard } from "react-native";
+import { View, Text as RNText, TextInput, Pressable, ScrollView, ActivityIndicator, StyleSheet, KeyboardAvoidingView, Platform, RefreshControl, Dimensions, Modal, Animated, Keyboard, Easing } from "react-native";
+import * as Haptics from "expo-haptics";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useRouter, useSegments } from "expo-router";
 import { StatusBar } from "expo-status-bar";
@@ -9,6 +10,7 @@ import { LinearGradient } from "expo-linear-gradient";
 import Svg, { Path } from "react-native-svg";
 import { ChevronLeft, ChevronRight, ShieldCheck, Eye, EyeOff, Inbox, X } from "lucide-react-native";
 import { C, B, S, E } from "./theme";
+import { run, onRunChange, headerIntroWanted, headerIntroDone, authShellMounted, reduceMotion, reduceMotionNow } from "./transition";
 
 // Space the floating tab bar takes at the bottom. Set by the tabs layout, 0 elsewhere.
 export const TabInset = createContext(0);
@@ -234,12 +236,71 @@ export function EmptyState({ icon: Icon = Inbox, title, description, children })
 
 // ------------------------------------------------------------------------------------------
 // Auth screens (login, register, verify, forgot): dark brown gradient, orange wave header.
+//
+// Motion: on the first login screen after the splash, the header starts at full screen height
+// and shrinks into place (once per app run). On every auth screen the form fades and slides up
+// 12 px, one item after another. With Reduce Motion on: no movement, a quick fade only.
+
+// Lets each form item know when to appear and where it sits in the sequence.
+const StaggerCtx = createContext({ ready: true, reduce: false });
+
+function StaggerItem({ index, children }) {
+  const { ready, reduce } = useContext(StaggerCtx);
+  const v = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    if (!ready) return;
+    const a = reduce
+      ? Animated.timing(v, { toValue: 1, duration: 120, useNativeDriver: true })
+      : Animated.timing(v, { toValue: 1, duration: 380, delay: Math.min(index, 8) * 70, easing: E.out, useNativeDriver: true });
+    a.start();
+    return () => a.stop();
+  }, [ready]);
+  const translateY = reduce ? 0 : v.interpolate({ inputRange: [0, 1], outputRange: [12, 0] });
+  return <Animated.View style={{ opacity: v, transform: [{ translateY }] }}>{children}</Animated.View>;
+}
+
+// Fragments (the login steps) are opened up so each real item gets its own step in the sequence.
+// Keys keep the step's position, so switching steps mounts fresh items that fade in again.
+function staggered(children, prefix = "") {
+  const out = [];
+  React.Children.toArray(children).forEach((c) => {
+    if (React.isValidElement(c) && c.type === React.Fragment) out.push(...staggered(c.props.children, prefix + c.key));
+    else out.push([prefix + (c?.key ?? out.length), c]);
+  });
+  return out;
+}
+
 export function AuthShell({ title = "Welcome to BEKA", subtitle = "Your safety, your power", children, compact }) {
-  const ins = useSafeAreaInsets(); const h = Math.max(160, Dimensions.get("window").height * (compact ? 0.17 : 0.22));
+  const ins = useSafeAreaInsets();
+  const win = Dimensions.get("window").height;
+  const h = Math.max(160, win * (compact ? 0.17 : 0.22));
+  const headerH = h + ins.top * 0.4;
+  // Decided once, when the screen mounts.
+  const [intro] = useState(() => headerIntroWanted() && reduceMotionNow() !== true);
+  const [reduce, setReduce] = useState(reduceMotionNow() === true);
+  const [ready, setReady] = useState(!intro);
+  const height = useRef(new Animated.Value(intro ? win : headerH)).current;
+
+  useEffect(() => { authShellMounted(); reduceMotion().then(setReduce); }, []);
+  useEffect(() => {
+    if (!intro) return;
+    let started = false;
+    const start = () => {
+      if (started || run.splash !== "left") return;
+      started = true; headerIntroDone();
+      Animated.timing(height, { toValue: headerH, duration: 700, easing: E.out, useNativeDriver: false }).start();
+      setTimeout(() => setReady(true), 420); // the form follows as the header settles
+    };
+    start();
+    const unsub = onRunChange(start);
+    return unsub;
+  }, []);
+
+  const items = staggered(children);
   return (
     <LinearGradient colors={[B.authBg, B.authBg2]} style={{ flex: 1 }}>
       <StatusBar style="light" />
-      <View style={{ height: h + ins.top * 0.4 }}>
+      <Animated.View style={{ height }}>
         <LinearGradient colors={[B.accent2, B.accent]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={{ ...StyleSheet.absoluteFillObject, alignItems: "center", justifyContent: "center", paddingTop: ins.top, paddingBottom: 24 }}>
           <ShieldCheck size={32} color="#fff" strokeWidth={1.8} />
           <Text style={{ color: "#fff", fontWeight: "700", fontSize: 19, marginTop: 10, letterSpacing: -0.3 }}>{title}</Text>
@@ -249,9 +310,13 @@ export function AuthShell({ title = "Welcome to BEKA", subtitle = "Your safety, 
           <Path d="M0 40 C 70 80, 150 80, 210 50 C 270 20, 330 20, 375 45 L 375 80 L 0 80 Z" fill={B.authBg} opacity={0.5} />
           <Path d="M0 55 C 80 90, 160 70, 230 55 C 300 40, 340 50, 375 60 L 375 80 L 0 80 Z" fill={B.authBg} />
         </Svg>
-      </View>
+      </Animated.View>
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : "height"}>
-        <FormScroll keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 28, paddingTop: 16, paddingBottom: 32 + ins.bottom, width: "100%", maxWidth: 440, alignSelf: "center" }}>{children}</FormScroll>
+        <FormScroll keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 28, paddingTop: 16, paddingBottom: 32 + ins.bottom, width: "100%", maxWidth: 440, alignSelf: "center" }}>
+          <StaggerCtx.Provider value={{ ready, reduce }}>
+            {items.map(([key, el], i) => (typeof el === "string" || typeof el === "number" ? el : <StaggerItem key={key} index={i}>{el}</StaggerItem>))}
+          </StaggerCtx.Provider>
+        </FormScroll>
       </KeyboardAvoidingView>
     </LinearGradient>
   );
@@ -276,14 +341,68 @@ export function DInput({ label, secure, style, ...props }) {
 }
 
 // The orange gradient call-to-action used across the PWA's auth flow.
-export function HeroBtn({ title, onPress, busy, disabled, icon, right, style }) {
+// While busy it shrinks to a 52 px circle with three pulsing dots, and grows back when done.
+// Change shakeKey (for example a counter in the screen) to shake it after a failed attempt.
+const PILL = 52;
+export function HeroBtn({ title, onPress, busy, disabled, icon, right, style, shakeKey }) {
+  const [full, setFull] = useState(0);
+  const [reduce, setReduce] = useState(reduceMotionNow() === true);
+  const width = useRef(new Animated.Value(0)).current;   // JS driver: layout
+  const label = useRef(new Animated.Value(busy ? 0 : 1)).current;
+  const shake = useRef(new Animated.Value(0)).current;
+  const dots = useRef([0, 1, 2].map(() => new Animated.Value(0.35))).current;
+  const first = useRef(true);
+  useEffect(() => { reduceMotion().then(setReduce); }, []);
+
+  // Busy: label out, width in, dots on. Done: width out, label back.
+  useEffect(() => {
+    if (first.current) { first.current = false; if (!busy) return; }
+    const shrink = busy && full && !reduce;
+    const anims = [Animated.timing(label, { toValue: busy ? 0 : 1, duration: reduce ? 120 : busy ? 140 : 220, delay: busy || reduce ? 0 : 260, useNativeDriver: true })];
+    if (full && !reduce) anims.push(Animated.timing(width, { toValue: shrink ? PILL : full, duration: 450, easing: Easing.inOut(Easing.ease), useNativeDriver: false }));
+    Animated.parallel(anims).start();
+    if (!busy || reduce) { dots.forEach((d) => d.setValue(busy ? 1 : 0.35)); return; }
+    const loop = Animated.loop(Animated.stagger(140, dots.map((d) => Animated.sequence([
+      Animated.timing(d, { toValue: 1, duration: 280, useNativeDriver: true }),
+      Animated.timing(d, { toValue: 0.35, duration: 280, useNativeDriver: true }),
+    ]))));
+    loop.start();
+    return () => loop.stop();
+  }, [busy]);
+
+  useEffect(() => {
+    if (!shakeKey) return;
+    if (reduce) return;
+    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error).catch(() => {});
+    shake.setValue(0);
+    Animated.sequence([8, -8, 6, -6, 3, 0].map((x) => Animated.timing(shake, { toValue: x, duration: 50, useNativeDriver: true }))).start();
+  }, [shakeKey]);
+
+  const onLayout = (e) => {
+    const w = Math.round(e.nativeEvent.layout.width);
+    if (w && w !== full) { setFull(w); width.setValue(busy && !reduce ? PILL : w); }
+  };
+  const radius = full ? width.interpolate({ inputRange: [PILL, Math.max(full, PILL + 1)], outputRange: [PILL / 2, 14], extrapolate: "clamp" }) : 14;
   return (
-    <Pressable onPress={onPress} disabled={busy || disabled} accessibilityRole="button" style={({ pressed }) => [{ marginBottom: 12, opacity: disabled ? 0.5 : 1, transform: [{ scale: pressed ? 0.98 : 1 }] }, style]}>
-      <LinearGradient colors={[B.accent, B.accent2]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }}
-        style={{ height: 52, borderRadius: 14, flexDirection: "row", alignItems: "center", justifyContent: right ? "flex-start" : "center", gap: 12, paddingHorizontal: 18, shadowColor: B.accent, shadowOpacity: 0.4, shadowRadius: 12, shadowOffset: { width: 0, height: 8 }, elevation: 8 }}>
-        {busy ? <ActivityIndicator color="#fff" /> : (<>{icon}<Text style={{ color: "#fff", fontWeight: "700", fontSize: 15 }}>{title}</Text>{right ? <View style={{ marginLeft: "auto", opacity: 0.7 }}>{right}</View> : null}</>)}
-      </LinearGradient>
-    </Pressable>
+    <Animated.View style={[{ marginBottom: 12, transform: [{ translateX: shake }] }, style]}>
+      <Pressable onPress={onPress} disabled={busy || disabled} onLayout={onLayout} accessibilityRole="button" accessibilityLabel={title}
+        accessibilityState={{ busy: !!busy, disabled: !!(busy || disabled) }}
+        style={({ pressed }) => ({ alignItems: "center", opacity: disabled ? 0.5 : 1, transform: [{ scale: pressed ? 0.98 : 1 }] })}>
+        <Animated.View style={{ width: full ? width : "100%", height: PILL, borderRadius: radius, backgroundColor: B.accent, shadowColor: B.accent, shadowOpacity: 0.4, shadowRadius: 12, shadowOffset: { width: 0, height: 8 }, elevation: 8 }}>
+          <Animated.View style={[StyleSheet.absoluteFill, { borderRadius: radius, overflow: "hidden" }]}>
+            <LinearGradient colors={[B.accent, B.accent2]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={StyleSheet.absoluteFill} />
+          </Animated.View>
+          <Animated.View style={{ flex: 1, opacity: label, flexDirection: "row", alignItems: "center", justifyContent: right ? "flex-start" : "center", gap: 12, paddingHorizontal: 18, overflow: "hidden" }}>
+            {icon}<Text numberOfLines={1} style={{ color: "#fff", fontWeight: "700", fontSize: 15, flexShrink: 1 }}>{title}</Text>{right ? <View style={{ marginLeft: "auto", opacity: 0.7 }}>{right}</View> : null}
+          </Animated.View>
+          {busy ? (
+            <View pointerEvents="none" style={[StyleSheet.absoluteFill, { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 5 }]}>
+              {dots.map((d, i) => <Animated.View key={i} style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: "#fff", opacity: d }} />)}
+            </View>
+          ) : null}
+        </Animated.View>
+      </Pressable>
+    </Animated.View>
   );
 }
 

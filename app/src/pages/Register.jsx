@@ -1,9 +1,16 @@
 import React, { useState } from "react";
 import { Link } from "react-router-dom";
-import { motion, AnimatePresence } from "framer-motion";
+import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
+import { spring, reducedFade } from "@/lib/motion";
 import { apiClient } from "@/api/client";
-import { Eye, EyeOff, Loader2, User } from "lucide-react";
-import { InputOTP, InputOTPGroup, InputOTPSlot } from "@/components/ui/input-otp";
+import { Eye, EyeOff, Loader2, Mail } from "lucide-react";
+import IridescentBackdrop from "@/components/IridescentBackdrop";
+import OtpTiles from "@/components/OtpTiles";
+import PillButton from "@/components/PillButton";
+import { CodeSentTo, OtpCountdown, OtpResend, OtpStatus, SpamHint } from "@/components/OtpParts";
+import { useOtpFlow } from "@/lib/useOtpFlow";
+import { darkGlassCard } from "@/components/DarkAuthShell";
+import { STATE_RGB, rgba } from "@/lib/authTheme";
 
 const STEPS = { FORM: 0, OTP: 1 };
 
@@ -30,8 +37,8 @@ export default function Register() {
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirm, setShowConfirm] = useState(false);
   const [agreed, setAgreed] = useState(false);
-  const [otpCode, setOtpCode] = useState("");
   const [error, setError] = useState("");
+  const [sendNotice, setSendNotice] = useState("");
   const [loading, setLoading] = useState(false);
 
   const handleRegister = async (e) => {
@@ -46,30 +53,13 @@ export default function Register() {
     setLoading(true);
     try {
       const result = await apiClient.auth.register({ email, password, full_name: name });
+      if (!result.otp_sent) setSendNotice(result.email_error || "We couldn't send your code. Check your email address or try Resend code.");
       setStep(STEPS.OTP);
-      if (!result.otp_sent) setError(result.email_error || "We couldn't send your code. Check your email address or try Resend code.");
     } catch (err) {
       setError(err.message || "Registration failed");
     } finally {
       setLoading(false);
     }
-  };
-
-  const handleVerify = async () => {
-    setError("");
-    setLoading(true);
-    try {
-      const result = await apiClient.auth.verifyOtp({ email, otpCode });
-      window.location.href = "/";
-    } catch (err) {
-      setError(err.message || "Invalid verification code");
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const handleResend = async () => {
-    try { await apiClient.auth.resendOtp(email); } catch (err) { setError(err.message); }
   };
 
 
@@ -139,8 +129,10 @@ export default function Register() {
         </svg>
       </div>
 
-      {/* Form area */}
-      <div className="flex-1 overflow-y-auto" style={{ WebkitOverflowScrolling: "touch" }}>
+      {/* Form area (the code step gets the iridescent backdrop behind its frosted card) */}
+      <div className="relative flex-1 min-h-0">
+      {step === STEPS.OTP && <RegisterBackdrop />}
+      <div className="absolute inset-0 overflow-y-auto" style={{ WebkitOverflowScrolling: "touch" }}>
         <div className="mx-auto w-full" style={{ maxWidth: 420, padding: "8px 28px calc(env(safe-area-inset-bottom) + 40px)" }}>
           <AnimatePresence mode="wait">
             {step === STEPS.FORM && (
@@ -291,86 +283,78 @@ export default function Register() {
               </motion.div>
             )}
 
-            {step === STEPS.OTP && (
-              <motion.div
-                key="otp"
-                initial={{ opacity: 0, y: 16 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -12 }}
-                transition={{ duration: 0.3, ease: "easeOut" }}
-                style={{
-                  background: "rgba(255,255,255,0.05)",
-                  backdropFilter: "blur(12px)",
-                  WebkitBackdropFilter: "blur(12px)",
-                  border: "1px solid rgba(255,255,255,0.1)",
-                  borderRadius: "20px",
-                  padding: "32px 28px",
-                  textAlign: "center",
-                  marginTop: "16px",
-                }}
-              >
-                <div style={{
-                  width: 64, height: 64, borderRadius: "16px", margin: "0 auto 20px",
-                  background: "rgba(232,75,29,0.15)", border: "2px solid rgba(232,75,29,0.35)",
-                  display: "flex", alignItems: "center", justifyContent: "center",
-                }}>
-                  <User size={28} style={{ color: ACCENT }} />
-                </div>
-
-                <h2 style={{ fontSize: "22px", fontWeight: 800, color: "#fff", marginBottom: "8px" }}>Verify your email</h2>
-                <p style={{ fontSize: "14px", color: "rgba(255,255,255,0.5)", marginBottom: "24px" }}>
-                  We sent a 6-digit code to<br />
-                  <span style={{ color: "#fff", fontWeight: 600 }}>{email}</span>
-                </p>
-
-                {error && <p style={{ color: "#ff7a5c", fontSize: "13px", marginBottom: "16px" }}>{error}</p>}
-
-                <div className="mb-6 flex justify-center [&_input]:bg-white/10 [&_input]:border-white/20 [&_input]:text-white [&_input]:text-xl [&_input]:font-bold [&_input]:rounded-xl">
-                  <InputOTP maxLength={6} value={otpCode} onChange={setOtpCode} autoFocus autoComplete="one-time-code">
-                    <InputOTPGroup className="gap-2">
-                      <InputOTPSlot index={0} />
-                      <InputOTPSlot index={1} />
-                      <InputOTPSlot index={2} />
-                      <InputOTPSlot index={3} />
-                      <InputOTPSlot index={4} />
-                      <InputOTPSlot index={5} />
-                    </InputOTPGroup>
-                  </InputOTP>
-                </div>
-
-                <button
-                  onClick={handleVerify}
-                  disabled={loading || otpCode.length < 6}
-                  style={{
-                    width: "100%",
-                    height: "52px",
-                    borderRadius: "14px",
-                    background: "linear-gradient(135deg, #E84B1D, #c43a10)",
-                    color: "#fff",
-                    fontWeight: 700,
-                    fontSize: "15px",
-                    border: "none",
-                    cursor: (loading || otpCode.length < 6) ? "not-allowed" : "pointer",
-                    opacity: (loading || otpCode.length < 6) ? 0.6 : 1,
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "center",
-                    gap: "8px",
-                    boxShadow: "0 10px 28px rgba(232,75,29,0.4)",
-                  }}
-                >
-                  {loading ? <><Loader2 size={18} className="animate-spin" /> Verifying...</> : "Verify & Continue"}
-                </button>
-
-                <p style={{ fontSize: "13px", color: "rgba(255,255,255,0.5)", marginTop: "18px" }}>
-                  Didn't receive it?{" "}
-                  <button onClick={handleResend} style={{ color: ACCENT, fontWeight: 700, background: "none", border: "none", cursor: "pointer" }}>Resend</button>
-                </p>
-              </motion.div>
-            )}
+            {step === STEPS.OTP && <RegisterOtp key="otp" email={email} initialNotice={sendNotice} />}
           </AnimatePresence>
         </div>
       </div>
+      </div>
     </div>
+  );
+}
+
+// The backdrop follows the code typed in the card below; both read the same small store.
+const otpProgress = { value: 0, sweep: 0, listeners: new Set() };
+const setOtpProgress = (value, sweep) => {
+  if (value === otpProgress.value && sweep === otpProgress.sweep) return;
+  otpProgress.value = value; otpProgress.sweep = sweep;
+  otpProgress.listeners.forEach((fn) => fn());
+};
+function RegisterBackdrop() {
+  const [, force] = useState(0);
+  React.useEffect(() => {
+    const fn = () => force((n) => n + 1);
+    otpProgress.listeners.add(fn);
+    return () => { otpProgress.listeners.delete(fn); };
+  }, []);
+  return <IridescentBackdrop progress={otpProgress.value} sweepKey={otpProgress.sweep} />;
+}
+
+// Email verification after sign-up. Codes last 10 minutes (display only; the server decides).
+const VERIFY_TTL_S = 10 * 60;
+
+function RegisterOtp({ email, initialNotice }) {
+  const reduce = useReducedMotion();
+  const flow = useOtpFlow({
+    ttlSeconds: VERIFY_TTL_S,
+    initialNotice,
+    verify: (code) => apiClient.auth.verifyOtp({ email, otpCode: code }),
+    resend: () => apiClient.auth.resendOtp(email),
+    onSuccess: () => { window.location.href = "/"; },
+  });
+  React.useEffect(() => { setOtpProgress(flow.code.length, flow.successKey); }, [flow.code.length, flow.successKey]);
+  React.useEffect(() => () => setOtpProgress(0, 0), []);
+
+  return (
+    <motion.div
+      initial={{ opacity: 0, y: 16 }}
+      animate={{ opacity: 1, y: 0 }}
+      exit={{ opacity: 0, y: -12 }}
+      transition={reduce ? reducedFade : spring}
+      className="beka-glass" data-dark
+      style={/** @type {any} */ ({ ...darkGlassCard, textAlign: "center", marginTop: "1rem" })}
+    >
+      <div style={{
+        width: 64, height: 64, borderRadius: "1rem", margin: "0 auto 1.25rem",
+        background: rgba(STATE_RGB.accent, 0.15), border: `2px solid ${rgba(STATE_RGB.accent, 0.35)}`,
+        display: "flex", alignItems: "center", justifyContent: "center",
+      }}>
+        <Mail size={28} style={{ color: ACCENT }} aria-hidden="true" />
+      </div>
+      <h2 style={{ fontSize: "1.375rem", fontWeight: 800, color: "#fff", letterSpacing: "-0.02em", lineHeight: 1.2, marginBottom: "0.5rem" }}>Verify your email</h2>
+      <div style={{ marginBottom: "1.5rem" }}><CodeSentTo email={email} /></div>
+
+      <OtpTiles value={flow.code} onChange={flow.setCode} state={flow.state} errorKey={flow.errorKey}
+        focusKey={flow.focusKey} disabled={flow.inputDisabled} onSubmit={flow.submit} />
+      <div style={{ display: "grid", gap: "0.5rem", margin: "0.875rem 0 0.75rem" }}>
+        <OtpCountdown flow={flow} />
+        <SpamHint flow={flow} />
+      </div>
+      <OtpStatus flow={flow} onRetry={flow.retry} />
+      <PillButton onClick={flow.submit} loading={flow.state === "verifying" || flow.state === "success"}
+        disabled={!flow.canSubmit} label="Verify and continue" busyLabel={flow.state === "success" ? "" : "Checking the code"} style={{ marginTop: "0.5rem" }}>
+        Verify &amp; Continue
+      </PillButton>
+      <div style={{ marginTop: "1.125rem" }}><OtpResend flow={flow} /></div>
+    </motion.div>
   );
 }

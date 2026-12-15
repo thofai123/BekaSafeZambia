@@ -22,6 +22,10 @@
     <meta name="format-detection" content="telephone=yes" />
 
     <link rel="manifest" href="/manifest.json" />
+    <!-- Decides before first paint whether the splash or the after-login cover shows, and paints
+         the background dark only then (no white flash). A file, not inline, so a strict
+         Content-Security-Policy (script-src 'self') still allows it. -->
+    <script src="/boot.js"></script>
     <title>BEKA</title>
   </head>
   <body>

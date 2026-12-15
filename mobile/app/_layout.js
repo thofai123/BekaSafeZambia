@@ -10,15 +10,18 @@ import { primerDone, subscribePrimer } from "../src/prefs";
 import { deliverPanic, panicNotice } from "../src/panic";
 import { ToastHost, toast } from "../src/toast";
 import { C, applyScheme, applyMode, loadMode, saveMode, ModeCtx } from "../src/theme";
-import { Center } from "../src/ui";
 import LockScreen from "../src/LockScreen";
 import { lockEnabled } from "../src/lock";
-import { ActivityIndicator } from "react-native";
+import Splash, { SPLASH_BG } from "../src/Splash";
+import LoginCover from "../src/LoginCover";
+import { useRun, holdNavigation } from "../src/transition";
 
 function Gate() {
   const { user, loading } = useAuth();
   const segments = useSegments();
   const router = useRouter();
+  const motion = useRun(); // re-checks routing when the login cover becomes opaque
+  const [holdCheck, recheck] = useState(0);
   const [locked, setLocked] = useState(false);
   const [primer, setPrimer] = useState(null); // has the location permission screen been shown?
   const leftAt = useRef(0);
@@ -41,6 +44,8 @@ function Gate() {
     const group = segments[0];
     const inAuth = group === "login" || group === "register" || group === "verify" || group === "forgot";
     if (group === "decoy") return;
+    // After a login, wait a moment (never more than 600 ms) so the cover can fade in first.
+    if (user && inAuth && holdNavigation()) { const t = setTimeout(() => recheck((n) => n + 1), 650); return () => clearTimeout(t); }
     // Staff (responders, admins, super admins) have their own account from their administrator.
     // They never see the survivor terms screen, the location screen or emergency-contact setup.
     const staff = user && (user.role === "super_admin" || user.role === "admin" || user.role === "responder");
@@ -51,7 +56,7 @@ function Gate() {
     if (user && !staff && primer === false && group !== "permissions") { router.replace("/permissions"); return; }
     if (!user && !inAuth) router.replace("/login");
     else if (user && (inAuth || (group === "consent" && user.consent_at))) router.replace(staff ? "/staff" : "/(tabs)");
-  }, [user, loading, segments, primer]);
+  }, [user, loading, segments, primer, motion.cover, holdCheck]);
 
   useEffect(() => {
     if (!user) return;
@@ -73,7 +78,8 @@ function Gate() {
   }, [user]);
 
   if (user && locked) return <LockScreen onUnlock={() => setLocked(false)} />;
-  if (loading) return <Center><ActivityIndicator color={C.primary} size="large" /></Center>;
+  // While the sign-in state loads, the splash covers the screen: no spinner underneath.
+  if (loading) return <View style={{ flex: 1, backgroundColor: SPLASH_BG }} />;
   return <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: C.bg } }} />;
 }
 
@@ -83,13 +89,15 @@ export default function Root() {
   const scheme = useColorScheme() === "dark" ? "dark" : "light";
   applyScheme(scheme);
   const setMode = (m) => { saveMode(m); applyMode(m); setModeState(m); };
-  if (mode === null) return <View style={{ flex: 1, backgroundColor: C.bg }} />;
+  if (mode === null) return <View style={{ flex: 1, backgroundColor: SPLASH_BG }} />;
   return (
     <ModeCtx.Provider value={{ mode, setMode, scheme }}>
       <AuthProvider>
         <StatusBar style={scheme === "dark" ? "light" : "dark"} />
         <Gate key={scheme} />
+        <LoginCover />
         <ToastHost />
+        <Splash />
       </AuthProvider>
     </ModeCtx.Provider>
   );

@@ -1,17 +1,20 @@
 import React, { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
+import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
+import { AlertCircle, ArrowLeft } from "lucide-react";
 import { apiClient } from "@/api/client";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Mail, ArrowLeft, Loader2 } from "lucide-react";
-import AuthLayout from "@/components/AuthLayout";
+import DarkAuthShell, { AuthField } from "@/components/DarkAuthShell";
+import PillButton from "@/components/PillButton";
+import { AUTH, AUTH_ERROR } from "@/lib/authTheme";
+import { fade, reducedFade } from "@/lib/motion";
 
 export default function ForgotPassword() {
   const [email, setEmail] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const [fails, setFails] = useState(0);
   const navigate = useNavigate();
+  const reduce = useReducedMotion();
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -22,52 +25,38 @@ export default function ForgotPassword() {
       navigate(`/beka/reset-password?email=${encodeURIComponent(email)}`);
     } catch (err) {
       setError(err.message || "We couldn't send your reset code. Please try again shortly.");
+      setFails((n) => n + 1);
     } finally {
       setLoading(false);
     }
   };
 
   return (
-    <AuthLayout
-      icon={Mail}
-      title="Reset password"
-      subtitle="We'll email you a 6-digit code"
-      footer={
-        <Link to="/beka/login" className="text-primary font-medium hover:underline">
-          <ArrowLeft className="w-3 h-3 inline mr-1" />Back to log in
-        </Link>
-      }
-    >
-      <form onSubmit={handleSubmit} className="space-y-4">
-          {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
-          <div className="space-y-2">
-            <Label htmlFor="email">Email address</Label>
-            <div className="relative">
-              <Mail className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" aria-hidden="true" />
-              <Input
-                id="email"
-                type="email"
-                autoComplete="email"
-                autoFocus
-                placeholder="you@example.com"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                className="pl-10 h-12"
-                required
-              />
-            </div>
-          </div>
-          <Button type="submit" className="w-full h-12 font-medium" disabled={loading}>
-            {loading ? (
-              <>
-                <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-                Sending...
-              </>
-            ) : (
-              "Send reset code"
-            )}
-          </Button>
+    <DarkAuthShell title="Reset password" subtitle="We'll email you a 6-digit code">
+      <h2 style={{ color: "#fff", fontWeight: 700, fontSize: "1.25rem", letterSpacing: "-0.02em", lineHeight: 1.2, marginBottom: "0.25rem" }}>Forgot your password?</h2>
+      <p style={{ color: "rgba(255,255,255,0.6)", fontSize: "0.875rem", lineHeight: 1.5, marginBottom: "1.5rem" }}>
+        Enter the email you signed up with and we'll send you a code.
+      </p>
+      <form onSubmit={handleSubmit}>
+        <AuthField id="email" label="Email address" type="email" autoComplete="email" autoFocus
+          placeholder="you@example.com" value={email} onChange={(v) => { setEmail(v); setError(""); }} />
+        <AnimatePresence initial={false}>
+          {error && (
+            <motion.p role="alert" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={reduce ? reducedFade : fade}
+              style={{ display: "flex", alignItems: "center", gap: "0.5rem", color: AUTH_ERROR, fontSize: "0.8125rem", fontWeight: 600, margin: "0 0 0.75rem" }}>
+              <AlertCircle size={16} aria-hidden="true" />{error}
+            </motion.p>
+          )}
+        </AnimatePresence>
+        <PillButton type="submit" loading={loading} shake={fails} disabled={!email} label="Send reset code" busyLabel="Sending">
+          Send reset code
+        </PillButton>
       </form>
-    </AuthLayout>
+      <p style={{ textAlign: "center", fontSize: "0.8125rem", marginTop: "1.25rem" }}>
+        <Link to="/beka/login" style={{ color: AUTH.accent, fontWeight: 600, display: "inline-flex", alignItems: "center", gap: "0.25rem" }}>
+          <ArrowLeft size={14} aria-hidden="true" />Back to log in
+        </Link>
+      </p>
+    </DarkAuthShell>
   );
 }

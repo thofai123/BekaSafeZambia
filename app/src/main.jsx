@@ -1,6 +1,8 @@
 import React from 'react'
 import ReactDOM from 'react-dom/client'
 import App from '@/App.jsx'
+import Splash from '@/components/Splash'
+import FreshLoginCover from '@/components/FreshLoginCover'
 import '@/index.css'
 
 // In previews/dev, clear stale service-worker caches so code changes appear immediately.
@@ -67,4 +69,5 @@ function InstallNotice() {
   </aside>;
 }
 
-ReactDOM.createRoot(document.getElementById('root')).render(<><App /><InstallNotice /></>);
+// The splash and the after-login cover sit outside the router, above everything.
+ReactDOM.createRoot(document.getElementById('root')).render(<><App /><InstallNotice /><FreshLoginCover /><Splash /></>);

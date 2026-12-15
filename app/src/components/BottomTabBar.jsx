@@ -1,6 +1,9 @@
 import { useLocation, useNavigate } from "react-router-dom";
 import { Home, HandHeart, MessageCircleHeart, Users, Settings } from "lucide-react";
-import { useRef, useEffect } from "react";
+import { useRef, useEffect, useState } from "react";
+import { motion, useReducedMotion } from "framer-motion";
+import { homeEntranceMode, homeRevealed, onBootChange } from "@/lib/boot";
+import { settle, reducedFade, sec } from "@/lib/motion";
 import { haptic } from "@/lib/haptics";
 import { useLanguage } from "@/lib/LanguageContext";
 
@@ -11,6 +14,19 @@ export default function BottomTabBar() {
   const navigate = useNavigate();
   const tabHistory = useRef({});
   const { t } = useLanguage();
+
+  // Right after a login, on Home, the bar waits below its place and springs up as the cover lifts.
+  // Once per session: the Home entrance marks it played, and this bar remounts on every route.
+  const reduce = useReducedMotion();
+  const [slide] = useState(() => ["/beka/", "/beka"].includes(location.pathname) && homeEntranceMode() === "full");
+  const [up, setUp] = useState(!slide);
+  useEffect(() => {
+    if (!slide) return undefined;
+    const go = () => { if (homeRevealed()) setUp(true); };
+    const unsub = onBootChange(go);
+    go();
+    return unsub;
+  }, [slide]);
 
   const tabs = [
     { label: t("home"), icon: Home, path: "/beka/" },
@@ -36,7 +52,13 @@ export default function BottomTabBar() {
 
   return (
     <nav aria-label="Primary" className="pointer-events-none absolute inset-x-0 bottom-0 z-40 px-3.5" style={{ paddingBottom: "calc(env(safe-area-inset-bottom) + 0.6rem)" }}>
-      <div className="pointer-events-auto relative flex h-[72px] items-stretch rounded-[36px] border border-border/60 bg-card/90 px-1 shadow-[0_10px_30px_-8px_rgba(0,0,0,0.25)] backdrop-blur-xl">
+      <motion.div
+        // Not `initial`: the route wrapper's AnimatePresence (initial={false}) switches that off.
+        // While waiting, the bar is placed below the screen instantly (it is under the cover).
+        initial={false}
+        animate={!slide || up ? { y: 0, opacity: 1 } : reduce ? { opacity: 0 } : { y: 120 }}
+        transition={slide && !up ? { duration: 0 } : reduce ? reducedFade : { ...settle, delay: sec(0.12) }}
+        className="beka-glass beka-glass-edge pointer-events-auto relative flex h-[72px] items-stretch rounded-[36px] border border-border/60 bg-card/90 px-1 shadow-[0_10px_30px_-8px_rgba(0,0,0,0.25)] backdrop-blur-xl">
         {tabs.map((tab) => {
           const Icon = tab.icon; const active = tab.path === owner;
           return (
@@ -51,7 +73,7 @@ export default function BottomTabBar() {
             </button>
           );
         })}
-      </div>
+      </motion.div>
     </nav>
   );
 }
