@@ -49,9 +49,10 @@ nav ul a:hover{color:var(--text)}
   padding:0.55rem 1.4rem;border-radius:50px;font-size:0.85rem;white-space:nowrap;
   font-weight:600;cursor:pointer;text-decoration:none;
   box-shadow:0 4px 18px rgba(255,85,32,0.4);
-  transition:all 0.2s
+  transition:transform 160ms cubic-bezier(.23,1,.32,1),background-color 0.2s ease,box-shadow 0.2s ease
 }
-.nav-btn:hover{background:#ff6b38;transform:translateY(-1px);box-shadow:0 6px 24px rgba(255,85,32,0.55)}
+@media(hover:hover) and (pointer:fine){.nav-btn:hover{background:#ff6b38;transform:translateY(-1px);box-shadow:0 6px 24px rgba(255,85,32,0.55)}}
+.nav-btn:active{transform:scale(0.97)}
 @media(max-width:960px){nav{gap:1rem;padding-left:1.4rem}nav ul{gap:1.4rem}}
 
 /* HERO */
@@ -85,9 +86,9 @@ nav ul a:hover{color:var(--text)}
 h1{
   position:relative;z-index:1;
   font-family:var(--ff-display);
-  font-size:clamp(3.4rem,9vw,7rem);
-  font-weight:700;line-height:1.02;letter-spacing:-0.01em;
-  max-width:900px;margin-bottom:1.5rem;color:var(--text)
+  font-size:clamp(3.2rem,7vw,5.5rem);
+  font-weight:700;line-height:1.02;letter-spacing:-0.025em;
+  max-width:1100px;margin-bottom:1.5rem;color:var(--text)
 }
 h1 em{font-style:normal;color:var(--red-bright)}
 h1 .highlight-amber{color:var(--amber-bright)}
@@ -143,10 +144,10 @@ h1 .highlight-amber{color:var(--amber-bright)}
   padding:0.95rem 2.4rem;border-radius:50px;
   font-size:1rem;font-weight:600;text-decoration:none;
   box-shadow:0 4px 26px rgba(255,85,32,0.48);
-  transition:all 0.2s;margin-bottom:3rem
+  transition:transform 160ms cubic-bezier(.23,1,.32,1),background-color 0.2s ease,box-shadow 0.2s ease;margin-bottom:3rem
 }
-.cta-btn:hover{background:#ff6b38;transform:translateY(-2px);box-shadow:0 8px 36px rgba(255,85,32,0.62)}
-.cta-btn:active{transform:translateY(0)}
+@media(hover:hover) and (pointer:fine){.cta-btn:hover{background:#ff6b38;transform:translateY(-2px);box-shadow:0 8px 36px rgba(255,85,32,0.62)}}
+.cta-btn:active{transform:scale(0.97)}
 .cta-btn svg{width:17px;height:17px}
 .install-cta{display:flex;flex-direction:column;align-items:center;gap:0.75rem;margin-bottom:1.5rem}
 .install-btn{border:none;cursor:pointer;margin-bottom:0;font-family:inherit}
@@ -184,7 +185,7 @@ hr{border:none;height:1px;background:linear-gradient(to right,transparent,rgba(2
   color:var(--red-bright);margin-bottom:0.9rem
 }
 .section-label::before{content:'';display:block;width:20px;height:1.5px;background:var(--red-bright);border-radius:2px}
-h2{font-family:var(--ff-display);font-size:clamp(2.2rem,5vw,3.4rem);font-weight:700;line-height:1.08;color:var(--text);margin-bottom:1rem}
+h2{font-family:var(--ff-display);font-size:clamp(2.2rem,5vw,3.4rem);font-weight:700;line-height:1.08;letter-spacing:-0.02em;text-wrap:balance;color:var(--text);margin-bottom:1rem}
 .lead{font-size:1rem;color:var(--muted);max-width:480px;line-height:1.85}
 
 /* HOW IT WORKS — horizontal illustrated steps */
@@ -231,7 +232,7 @@ h2{font-family:var(--ff-display);font-size:clamp(2.2rem,5vw,3.4rem);font-weight:
 .card.c-amber::before{background:linear-gradient(to right,var(--amber-bright),transparent 70%)}
 .card.c-blue::before{background:linear-gradient(to right,var(--blue),transparent 70%)}
 .card.c-purple::before{background:linear-gradient(to right,var(--purple),transparent 70%)}
-.card:hover{transform:translateY(-4px);border-color:rgba(255,255,255,0.16);box-shadow:0 16px 48px rgba(0,0,0,0.4)}
+@media(hover:hover) and (pointer:fine){.card:hover{transform:translateY(-4px);border-color:rgba(255,255,255,0.16);box-shadow:0 16px 48px rgba(0,0,0,0.4)}}
 .icon-box{
   width:48px;height:48px;border-radius:var(--r-md);
   display:flex;align-items:center;justify-content:center;margin-bottom:1.1rem
@@ -547,17 +548,17 @@ h1 em{background:linear-gradient(90deg,#ff5520 0%,#ffaa44 50%,#ff5520 100%);back
 @keyframes sheen{0%,100%{background-position:0% 50%}50%{background-position:100% 50%}}
 
 /* SCROLL REVEAL */
-.reveal{opacity:0;transform:translateY(28px);transition:opacity 0.9s cubic-bezier(.2,.7,.2,1),transform 0.9s cubic-bezier(.2,.7,.2,1)}
+.reveal{opacity:0;transform:translateY(16px);transition:opacity 0.6s cubic-bezier(.23,1,.32,1),transform 0.6s cubic-bezier(.23,1,.32,1)}
 .reveal.in{opacity:1;transform:translateY(0)}
-.reveal-delay-1{transition-delay:0.08s}
-.reveal-delay-2{transition-delay:0.16s}
+.reveal-delay-1{transition-delay:0.05s}
+.reveal-delay-2{transition-delay:0.1s}
 .reveal-delay-3{transition-delay:0.24s}
 
 /* CARD SHEEN ON HOVER */
 .card,.who-card,.num-card{position:relative;overflow:hidden}
 .card::after,.who-card::after,.num-card::after{content:'';position:absolute;top:0;left:-75%;width:50%;height:100%;background:linear-gradient(120deg,transparent,rgba(255,255,255,0.35),transparent);transform:skewX(-20deg);transition:left 0.7s ease;pointer-events:none;z-index:1}
 .card:hover::after,.who-card:hover::after,.num-card:hover::after{left:130%}
-.card:hover{transform:translateY(-6px);border-color:rgba(255,85,32,0.4);box-shadow:0 18px 50px rgba(192,57,15,0.18)}
+@media(hover:hover) and (pointer:fine){.card:hover{transform:translateY(-6px);border-color:rgba(255,85,32,0.4);box-shadow:0 18px 50px rgba(192,57,15,0.18)}}
 
 /* ORB ICON GLOW */
 .orb-icon{filter:drop-shadow(0 2px 6px rgba(0,0,0,0.25))}
@@ -588,6 +589,11 @@ body.menu-open{overflow:hidden}
 }
 
 
+@media(prefers-reduced-motion:reduce){
+  .ring,.orb,.scroll-hint,.phone-shot,.phone-shot.mid{animation:none !important}
+  .reveal{transform:none;transition:opacity 0.3s ease}
+  .cta-btn,.nav-btn,.card,.who-card,.num-card,.store-badge,.phone-shot{transition:none}
+}
 `;
 
 const PAGE_HTML = String.raw`<!-- NAV -->
@@ -599,7 +605,7 @@ const PAGE_HTML = String.raw`<!-- NAV -->
     <li><a href="#services">Services</a></li>
     <li><a href="#who">Who it's for</a></li>
   </ul>
-  <a href="https://app.safe4all.online" target="_blank" rel="noopener" class="nav-btn nav-btn-desktop">Open App ↗</a>
+  <a href="https://app.safe4all.online" target="_blank" rel="noopener" class="nav-btn nav-btn-desktop"><span data-app-label>Open App ↗</span></a>
 </nav>
 
 
@@ -614,9 +620,9 @@ const PAGE_HTML = String.raw`<!-- NAV -->
 <section class="hero">
   <div class="eyebrow"><i></i> Safe4All · GBV Emergency Response · Zambia</div>
 
-  <h1>When seconds matter,<br><em>one tap</em> calls for help.</h1>
+  <h1>When seconds matter,<br><em>reach help</em> quietly.</h1>
 
-  <p class="hero-sub">BEKA is a secure, multilingual platform connecting survivors of gender-based violence to responders, shelters, and legal aid — instantly and discreetly.</p>
+  <p class="hero-sub">BEKA connects survivors of gender-based violence in Zambia with responders, shelters and legal aid. Press and hold the help button to alert your emergency contacts and the response team.</p>
 
   <!-- HERO VISUAL — real app screenshots -->
 
@@ -655,7 +661,7 @@ const PAGE_HTML = String.raw`<!-- NAV -->
   <div class="wrap">
     <div class="section-label">How it works</div>
     <h2>From alert to assistance<br>in four steps</h2>
-    <p class="lead">Offline-resilient and location-aware — designed to work in the moment that matters most.</p>
+    <p class="lead">Location-aware, and built to keep working on a weak connection.</p>
     <div class="steps-row">
 
       <!-- Step 1 -->
@@ -672,7 +678,7 @@ const PAGE_HTML = String.raw`<!-- NAV -->
           </svg>
         </div>
         <div class="step-t">Press the panic button</div>
-        <div class="step-d">One tap triggers an emergency alert with GPS — even when offline.</div>
+        <div class="step-d">Press and hold for a moment, with a short countdown to cancel. Your location goes with the alert. Offline? It sends when you reconnect.</div>
       </div>
 
       <!-- Step 2 -->
@@ -694,7 +700,7 @@ const PAGE_HTML = String.raw`<!-- NAV -->
           </svg>
         </div>
         <div class="step-t">Contacts are notified</div>
-        <div class="step-d">Your emergency contacts get an SMS with your name and live location link.</div>
+        <div class="step-d">Your emergency contacts get an SMS with a link to your location.</div>
       </div>
 
       <!-- Step 3 -->
@@ -761,7 +767,7 @@ const PAGE_HTML = String.raw`<!-- NAV -->
       <div class="card c-red">
         <div class="icon-box"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 1v4M12 19v4M4.22 4.22l2.83 2.83M16.95 16.95l2.83 2.83M1 12h4M19 12h4M4.22 19.78l2.83-2.83M16.95 7.05l2.83-2.83"/></svg></div>
         <div class="card-t">Panic button</div>
-        <div class="card-d">One tap sends your location and triggers alerts. Supports silent mode. Works offline with auto-retry.</div>
+        <div class="card-d">Press and hold to raise an alert with your location, with a countdown to cancel. Silent mode available. Offline alerts are saved and sent when you reconnect.</div>
         <span class="tag tag-red">Core safety</span>
       </div>
 
@@ -782,7 +788,7 @@ const PAGE_HTML = String.raw`<!-- NAV -->
       <div class="card c-green">
         <div class="icon-box"><svg viewBox="0 0 24 24"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg></div>
         <div class="card-t">Evidence vault</div>
-        <div class="card-d">Securely upload photos, audio, documents, ZP Form 32s, and other files. Every upload is time-stamped and tamper-evident for legal proceedings.</div>
+        <div class="card-d">Securely upload photos, audio, documents, ZP Form 32s, and other files. Every upload is time-stamped and kept with your case.</div>
         <span class="tag tag-green">Legal</span>
       </div>
 
@@ -796,14 +802,14 @@ const PAGE_HTML = String.raw`<!-- NAV -->
       <div class="card c-blue">
         <div class="icon-box"><svg viewBox="0 0 24 24"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></svg></div>
         <div class="card-t">Response unit directory</div>
-        <div class="card-d">Police, hospitals, shelters, NGOs, social services, VSUs, OSCs, and legal aid across all 10 Zambian provinces — with on-call status and contacts.</div>
+        <div class="card-d">Police, hospitals, shelters, NGOs, social services, VSUs, OSCs, and legal aid, organised by province, with on-call status and contacts.</div>
         <span class="tag tag-blue">Coordination</span>
       </div>
 
       <div class="card c-blue">
         <div class="icon-box"><svg viewBox="0 0 24 24"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg></div>
         <div class="card-t">Secure messaging</div>
-        <div class="card-d">Case-level messaging between survivors, responders, and staff. WhatsApp webhook integration included.</div>
+        <div class="card-d">Case-level messaging between survivors, responders, and staff.</div>
         <span class="tag tag-blue">Communication</span>
       </div>
 
@@ -876,7 +882,7 @@ const PAGE_HTML = String.raw`<!-- NAV -->
         </svg>
         <div class="badge">Survivor</div>
         <div class="who-title">You are not alone.</div>
-        <div class="who-desc">BEKA puts safety in your hands — discreet, offline-ready, and available in your own language.</div>
+        <div class="who-desc">BEKA puts safety in your hands. Discreet, built for weak connections, and available in your own language.</div>
         <ul class="who-list">
           <li>Panic button with silent mode</li>
           <li>Live location to trusted contacts</li>
@@ -934,15 +940,15 @@ const PAGE_HTML = String.raw`<!-- NAV -->
     <div class="numbers-strip">
       <div class="num-card">
         <div class="num-big r">10</div>
-        <div class="num-label">Provinces covered across the Republic of Zambia</div>
+        <div class="num-label">Provinces in the response directory</div>
       </div>
       <div class="num-card">
-        <div class="num-big g">5+</div>
-        <div class="num-label">Local languages — Bemba, Nyanja, Tonga, Lozi, Kaonde</div>
+        <div class="num-big g">5</div>
+        <div class="num-label">Languages: English, Bemba, Nyanja, Tonga and Lozi</div>
       </div>
       <div class="num-card">
-        <div class="num-big a">6</div>
-        <div class="num-label">Access channels — App, Web, SMS, WhatsApp, USSD, Offline</div>
+        <div class="num-big a">3</div>
+        <div class="num-label">Ways in: Android app, web app, and SMS alerts</div>
       </div>
     </div>
   </div>
@@ -972,22 +978,19 @@ const PAGE_HTML = String.raw`<!-- NAV -->
       <div>
         <div class="section-label">Languages &amp; channels</div>
         <h2 style="font-size:clamp(1.65rem,3.5vw,2.3rem)">In your language,<br>wherever you are.</h2>
-        <p class="lead" style="font-size:0.9rem">BEKA speaks five Zambian languages and works across every channel — smartphone, feature phone, or web.</p>
+        <p class="lead" style="font-size:0.9rem">The BEKA web app speaks English, Bemba, Nyanja, Tonga and Lozi. Use it on Android, iPhone or a computer.</p>
         <div class="chips">
           <div class="chip"><strong>BEM</strong>Tapali ukwikalafye</div>
           <div class="chip"><strong>NYA</strong>Simuli nokha</div>
           <div class="chip"><strong>TON</strong>Tamuli yeka yeka</div>
           <div class="chip"><strong>LOZ</strong>Ha mu inzi mwanaa</div>
-          <div class="chip"><strong>KAO</strong>Tamwena bene</div>
           <div class="chip"><strong>ENG</strong>You are not alone</div>
         </div>
         <div class="channels" style="margin-top:1.5rem">
           <div class="ch"><svg viewBox="0 0 24 24"><rect x="5" y="2" width="14" height="20" rx="2"/><circle cx="12" cy="17" r="1"/></svg><span>Mobile App</span></div>
           <div class="ch"><svg viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="14" rx="2"/><polyline points="8 21 12 17 16 21"/></svg><span>Web Browser</span></div>
           <div class="ch"><svg viewBox="0 0 24 24"><path d="M3 11l19-9-9 19-2-8-8-2z"/></svg><span>SMS</span></div>
-          <div class="ch"><svg viewBox="0 0 24 24"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg><span>WhatsApp</span></div>
-          <div class="ch"><svg viewBox="0 0 24 24"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07A19.5 19.5 0 0 1 4.69 12 19.79 19.79 0 0 1 1.74 3.46 2 2 0 0 1 3.71 1h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L7.91 8.79a16 16 0 0 0 6.29 6.29l1.13-1.13a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg><span>USSD</span></div>
-          <div class="ch"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg><span>Offline-ready</span></div>
+          <div class="ch"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg><span>Offline queue</span></div>
         </div>
       </div>
     </div>
@@ -1012,25 +1015,14 @@ const PAGE_HTML = String.raw`<!-- NAV -->
 <section class="final-cta">
   <div class="section-label">Get started</div>
   <h2>Ready to make your<br>community safer?</h2>
-  <p>BEKA is free to access for survivors, responders, NGOs, shelters, and government agencies across Zambia. Install it to your home screen, or open it in your browser — no app store needed.</p>
-  <div class="store-badges">
-    <a aria-label="App Store: coming soon" aria-disabled="true" class="store-badge" style="opacity:.55;cursor:default;pointer-events:none">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16.365 1.43c0 1.14-.467 2.23-1.23 3.02-.82.86-2.15 1.52-3.26 1.43-.13-1.12.42-2.29 1.17-3.04.84-.85 2.27-1.49 3.32-1.41zM20.5 17.49c-.49 1.14-.73 1.65-1.36 2.66-.88 1.42-2.13 3.18-3.67 3.19-1.37.01-1.72-.89-3.58-.88-1.86.01-2.24.9-3.61.89-1.54-.01-2.72-1.6-3.6-3.01C2.21 16.5 1.92 11.96 3.45 9.62c1.08-1.66 2.79-2.63 4.39-2.63 1.63 0 2.66.9 4.01.9 1.31 0 2.11-.9 4-.9 1.43 0 2.94.78 4.02 2.13-3.53 1.94-2.96 6.99.63 8.37z"/></svg>
-      <span><small>Coming soon on the</small><strong>App Store</strong></span>
-    </a>
-    <a aria-label="Google Play: coming soon" aria-disabled="true" class="store-badge" style="opacity:.55;cursor:default;pointer-events:none">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.6 1.85a1.5 1.5 0 0 0-.6 1.2v17.9c0 .47.21.9.56 1.18l10.16-10.13L3.6 1.85zM14.84 13.04l2.84 2.84-11.6 6.68c-.18.1-.4.16-.62.14l9.38-9.66zm0-2.08L5.46 1.3c.2-.02.42.04.6.14l11.61 6.69-2.83 2.83zM21.5 11.1l-3.21-1.85-3.05 3.05 3.05 3.05 3.21-1.85a1.5 1.5 0 0 0 0-2.4z"/></svg>
-      <span><small>Coming soon on</small><strong>Google Play</strong></span>
-    </a>
-  </div>
-  <br>
+  <p id="final-cta-copy">BEKA is free for survivors, responders, NGOs, shelters and government agencies across Zambia. Open it in your browser on any phone or computer, and add it to your home screen.</p>
   <a href="https://app.safe4all.online" target="_blank" rel="noopener" class="cta-btn" style="position:relative">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-    Open BEKA
+    <span data-app-label>Open BEKA</span>
   </a>
   <br>
   <a href="https://app.safe4all.online" target="_blank" rel="noopener" class="app-url">
-    app.safe4all.online
+    <span data-app-label>app.safe4all.online</span>
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
   </a>
 </section>
@@ -1048,11 +1040,11 @@ const PAGE_HTML = String.raw`<!-- NAV -->
       <a href="#features">Features</a>
       <a href="#services">Services</a>
       <a href="#who">Who it's for</a>
-      <a href="https://app.safe4all.online" target="_blank" rel="noopener">Open App ↗</a>
+      <a href="https://app.safe4all.online" target="_blank" rel="noopener"><span data-app-label>Open App ↗</span></a>
     </div>
     <div class="foot-col">
       <h4>Access</h4>
-      <a href="https://app.safe4all.online" target="_blank" rel="noopener">app.safe4all.online</a>
+      <a href="https://app.safe4all.online" target="_blank" rel="noopener"><span data-app-label>app.safe4all.online</span></a>
       <a href="mailto:support@safe4all.zm">Contact</a>
       <a href="/terms">Terms of Service</a>
       <a href="/privacy">Privacy Policy</a>
@@ -1105,7 +1097,13 @@ export function Home() {
     // "Get BEKA": Android phones download the app (APK); iPhones and computers open the web app.
     const apkUrl = import.meta.env.VITE_ANDROID_APK_URL || "/downloads/beka.apk";
     const ua = navigator.userAgent;
-    const isAndroid = /Android/i.test(ua);
+    // Also catches Android browsers that hide it ("Desktop site" mode, Samsung Internet, tablets).
+    const platform = (navigator as Navigator & { userAgentData?: { platform?: string } })
+      .userAgentData?.platform;
+    const isAndroid =
+      /Android/i.test(ua) ||
+      platform === "Android" ||
+      (/Linux/i.test(ua) && !/CrOS/i.test(ua) && navigator.maxTouchPoints > 1);
     const isIOS = /iPhone|iPad|iPod/i.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
     const getApp = document.getElementById("get-app-hero") as HTMLAnchorElement | null;
     const getAppLabel = document.getElementById("get-app-hero-label");
@@ -1116,13 +1114,28 @@ export function Home() {
         getApp.setAttribute("download", "beka.apk");
         getApp.removeAttribute("target");
         getAppLabel.textContent = "Get BEKA for Android";
-        getAppAlt.innerHTML = 'Downloads the app. If Android asks, allow installs from your browser. Prefer not to install? <a href="' + appUrl + '" target="_blank" rel="noopener">Use the web app</a>.';
+        getAppAlt.innerHTML = "Downloads the app. If Android asks, allow installs from your browser.";
       } else if (isIOS) {
         getAppAlt.innerHTML = "Opens the web app. To keep it on your home screen, tap <strong>Share</strong>, then <strong>Add to Home Screen</strong>.";
       } else {
         getAppAlt.innerHTML = 'Opens the web app. On an Android phone? <a href="' + apkUrl + '" download="beka.apk">Download the app</a>.';
       }
       getAppAlt.hidden = false;
+    }
+    if (isAndroid) {
+      document.querySelectorAll<HTMLAnchorElement>("a[href]").forEach((a) => {
+        if (a.href !== appUrl && a.getAttribute("href") !== "https://app.safe4all.online") return;
+        a.href = apkUrl;
+        a.setAttribute("download", "beka.apk");
+        a.removeAttribute("target");
+        const label = a.querySelector("[data-app-label]");
+        if (label) label.textContent = "Get the Android app";
+      });
+      const finalCopy = document.getElementById("final-cta-copy");
+      if (finalCopy) {
+        finalCopy.textContent =
+          "BEKA is free for survivors, responders, NGOs, shelters and government agencies across Zambia. On Android, download the app. If your phone asks, allow installs from your browser.";
+      }
     }
 
     const nav = document.getElementById("nav");
@@ -1205,7 +1218,7 @@ export function Home() {
         <a href="#features" onClick={closeMenu}>Features</a>
         <a href="#services" onClick={closeMenu}>Services</a>
         <a href="#who" onClick={closeMenu}>Who it's for</a>
-        <a href="https://app.safe4all.online" target="_blank" rel="noopener" className="nav-btn" onClick={closeMenu}>Open App ↗</a>
+        <a href="https://app.safe4all.online" target="_blank" rel="noopener" className="nav-btn" onClick={closeMenu}><span data-app-label>Open App ↗</span></a>
       </div>
       <div
         id="mobile-scrim"

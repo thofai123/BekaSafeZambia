@@ -27,10 +27,10 @@ export function CookieConsent() {
   }
 
   if (!open) return null;
-  const btn = { flex: 1, minWidth: 120, padding: "10px 12px", borderRadius: 10, border: "1px solid #d1d5db", background: "#fff", color: "#1f2937", font: "inherit", fontWeight: 600, cursor: "pointer" };
+  const btn = { flex: 1, minWidth: 0, padding: "9px 8px", fontSize: 13, borderRadius: 10, border: "1px solid #d1d5db", background: "#fff", color: "#1f2937", font: "inherit", fontWeight: 600, cursor: "pointer" };
   const primary = { ...btn, background: "#E84B1D", borderColor: "#E84B1D", color: "#fff" };
   return (
-    <div role="dialog" aria-label="Cookie settings" style={{ position: "fixed", left: 12, right: 12, bottom: 12, maxWidth: 520, margin: "0 auto", background: "#fff", color: "#1f2937", border: "1px solid #e5e7eb", borderRadius: 14, boxShadow: "0 8px 30px rgba(0,0,0,.25)", padding: 16, zIndex: 99999, fontSize: 14, lineHeight: 1.45 }}>
+    <div role="dialog" aria-label="Cookie settings" style={{ position: "fixed", left: 12, right: 12, bottom: 12, maxWidth: 520, margin: "0 auto", background: "#fff", color: "#1f2937", border: "1px solid #e5e7eb", borderRadius: 14, boxShadow: "0 8px 30px rgba(0,0,0,.25)", padding: 14, zIndex: 99999, fontSize: 13.5, lineHeight: 1.45 }}>
       <h3 style={{ margin: "0 0 6px", fontSize: 15, fontWeight: 700 }}>Cookies on BEKA</h3>
       <p style={{ margin: "0 0 12px" }}>
         We use necessary storage to keep you signed in and make the app work.{SHOW_ANALYTICS ? " Optional analytics stay off unless you allow them." : ""}{" "}
