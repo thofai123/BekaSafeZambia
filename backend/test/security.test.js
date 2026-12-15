@@ -31,7 +31,8 @@ const { prisma } = await import("../src/db.js");
 let dbReady = !!testDb && !sameAsLive;
 if (dbReady) { try { await prisma.$queryRaw`SELECT 1`; } catch { dbReady = false; } }
 
-const { signToken, signFileLink } = await import("../src/auth.js");
+const { signFileLink } = await import("../src/auth.js");
+const { createSession, SESSION_POLICY } = await import("../src/lib/sessions.js");
 const { runWithContext, contextFor } = await import("../src/db.js");
 const { buildApp } = await import("../src/app.js");
 
@@ -88,9 +89,15 @@ test("access control holds for every role", { skip: !dbReady && "set TEST_DATABA
     await prisma.$disconnect();
   });
 
+  // Each person signs in once through a real server session (as the phone app does).
+  const sessions = new Map();
+  const tokenFor = async (u) => {
+    if (!sessions.has(u.id)) sessions.set(u.id, (await createSession(u, { client: "mobile" })).access_token);
+    return sessions.get(u.id);
+  };
   const call = async (who, method, url, body) => {
     const headers = { "content-type": "application/json" };
-    if (who) headers.authorization = `Bearer ${typeof who === "string" ? who : signToken(who)}`;
+    if (who) headers.authorization = `Bearer ${typeof who === "string" ? who : await tokenFor(who)}`;
     const r = await fetch(base + url, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
     let json = null; try { json = await r.json(); } catch { /* empty */ }
     return { status: r.status, json, headers: r.headers };
@@ -167,12 +174,12 @@ test("access control holds for every role", { skip: !dbReady && "set TEST_DATABA
   });
 
   await t.test("file links and sign-in tokens cannot stand in for each other", async () => {
-    const fileToken = signFileLink("0".repeat(32) + ".jpg");
+    const fileToken = await signFileLink("0".repeat(32) + ".jpg");
     assert.equal((await call(fileToken, "GET", "/auth/me")).status, 401);
     const file = crypto.randomBytes(16).toString("hex") + ".pdf";
     fs.writeFileSync(path.join(uploadDir, file), "%PDF-1.4\n");
     fs.writeFileSync(path.join(uploadDir, `${file}.meta.json`), JSON.stringify({ owner: U.alice.email }));
-    const asSig = await fetch(`${base}/uploads/${file}?sig=${encodeURIComponent(signToken(U.alice))}`);
+    const asSig = await fetch(`${base}/uploads/${file}?sig=${encodeURIComponent(await tokenFor(U.alice))}`);
     assert.equal(asSig.status, 401, "a sign-in token is not a file link");
     const own = await call(U.alice, "GET", `/uploads/${file}`);
     assert.equal(own.status, 200);
@@ -276,11 +283,12 @@ test("access control holds for every role", { skip: !dbReady && "set TEST_DATABA
   });
 
   await t.test("sign-in is hardened", async () => {
-    const { verifyToken } = await import("../src/auth.js");
-    const staffToken = verifyToken(signToken(U.vsuResp));
-    const survivorToken = verifyToken(signToken(U.alice));
-    assert.ok(staffToken.exp - staffToken.iat <= 12 * 3600, "staff sessions last at most 12 hours");
-    assert.ok(survivorToken.exp - survivorToken.iat >= 24 * 3600, "survivors stay signed in");
+    const staff = await createSession(U.vsuResp, { client: "web" });
+    const survivor = await createSession(U.alice, { client: "mobile" });
+    const hours = (t) => (new Date(t.session_expires_at) - Date.now()) / 3600e3;
+    assert.ok(hours(staff) <= 12.01, "staff sessions last at most 12 hours");
+    assert.ok(hours(survivor) >= 24, "survivors stay signed in");
+    assert.ok(SESSION_POLICY.staff.idleMs <= SESSION_POLICY.staff.maxMs, "idle limit fits inside the absolute limit");
     // Unknown email and wrong password take about as long as each other.
     const time = async (email) => { const t0 = performance.now(); await call(null, "POST", "/auth/login", { email, password: "Wrong-password-1" }); return performance.now() - t0; };
     const unknown = await time(`nobody-${tag}@sec.test`);

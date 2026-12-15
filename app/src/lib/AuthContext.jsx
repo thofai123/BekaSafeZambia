@@ -1,6 +1,6 @@
 import React, { createContext, useState, useContext, useEffect } from 'react';
 import { apiClient } from '@/api/client';
-import { captureTokenFromUrl, getToken } from '@/lib/app-params';
+import { getSessionId } from '@/lib/app-params';
 
 const AuthContext = createContext();
 
@@ -14,15 +14,18 @@ export const AuthProvider = ({ children }) => {
 
   useEffect(() => {
     checkAppState();
+    // Signed out elsewhere, or the session reached its time limit: show the signed-out state.
+    return apiClient.auth.onSessionEnded(() => {
+      setUser(null);
+      setIsAuthenticated(false);
+      setAuthError({ type: 'auth_required', message: 'Your session has ended. Please sign in again.' });
+    });
   }, []);
 
   const checkAppState = async () => {
     try {
       setIsLoadingPublicSettings(true);
       setAuthError(null);
-
-      // Pick up a token handed back via ?access_token=... (e.g. OAuth redirect).
-      captureTokenFromUrl();
 
       // Public app settings are optional. If your backend exposes them at
       // GET /public-settings they'll be loaded here; otherwise we degrade
@@ -36,7 +39,7 @@ export const AuthProvider = ({ children }) => {
         setIsLoadingPublicSettings(false);
       }
 
-      if (getToken()) {
+      if (getSessionId()) {
         await checkUserAuth();
       } else {
         setIsLoadingAuth(false);

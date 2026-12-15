@@ -1,7 +1,9 @@
 import express from "express";
 import cors from "cors";
+import cookieParser from "cookie-parser";
 
-import { attachUser } from "./auth.js";
+import { attachUser, rejectInvalidCredentials } from "./auth.js";
+import { originGuard, csrfGuard } from "./lib/authTransport.js";
 import { requestContext, asSystem } from "./db.js";
 import authRoutes from "./routes/auth.js";
 import entityRoutes from "./routes/entities.js";
@@ -20,9 +22,15 @@ export function buildApp() {
   app.set("trust proxy", 1); // behind nginx: use the real client IP for rate limits
 
   // Allowed browser origins. Native mobile apps send no Origin header and are unaffected.
+  // Credentials (cookies) are only ever allowed for this explicit list, never for "*".
   const origins = (process.env.CORS_ORIGINS || "").split(",").map((s) => s.trim()).filter(Boolean);
-  if (isProd && origins.length === 0) console.warn("[cors] CORS_ORIGINS is empty in production");
-  app.use(cors({ origin: origins.length ? origins : !isProd, credentials: false }));
+  if (isProd && origins.length === 0) console.warn("[cors] CORS_ORIGINS is empty in production: browsers cannot sign in");
+  app.use(cors({
+    origin: origins.length ? origins : !isProd,
+    credentials: true,
+    allowedHeaders: ["Content-Type", "Authorization", "X-CSRF-Token", "X-BEKA-Client"],
+    maxAge: 600,
+  }));
 
   // Basic security headers.
   app.use((_req, res, next) => {
@@ -44,7 +52,12 @@ export function buildApp() {
   });
 
   app.use(express.json({ limit: "1mb" }));
+  app.use(cookieParser());
+  // State-changing requests from browsers must come from an allowed site.
+  app.use(originGuard);
   app.use(attachUser);
+  // Cookie-authenticated state-changing requests must carry the session's CSRF token.
+  app.use(csrfGuard);
   // Database queries in each request run as the signed-in person (row-level security, see db.js).
   app.use(requestContext);
 
@@ -52,14 +65,15 @@ export function buildApp() {
   app.get("/public-settings", (_req, res) => res.json({ id: "beka", public_settings: { app_name: "BEKA", requires_auth: false } }));
 
   // Evidence files: never public. Needs a Bearer token or a short-lived signed link.
-  app.get("/uploads/:file", serveUpload);
+  app.get("/uploads/:file", (req, res, next) => (req.query.sig ? next() : rejectInvalidCredentials(req, res, next)), serveUpload);
 
   // Sign-in, sign-up, codes and password resets run before anyone is signed in and manage
   // codes for an email address, so they are trusted server logic.
   app.use("/auth", (req, res, next) => asSystem(next), authRoutes);
-  app.use("/entities", entityRoutes);
-  app.use("/functions", functionRoutes);
-  app.use("/integrations", integrationRoutes);
+  // Expired or invalid credentials get 401 (so clients refresh) instead of being treated as anonymous.
+  app.use("/entities", rejectInvalidCredentials, entityRoutes);
+  app.use("/functions", rejectInvalidCredentials, functionRoutes);
+  app.use("/integrations", rejectInvalidCredentials, integrationRoutes);
 
   app.use((req, res) => res.status(404).json({ message: "Not found" }));
 

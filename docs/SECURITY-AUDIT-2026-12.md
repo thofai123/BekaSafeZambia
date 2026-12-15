@@ -154,3 +154,7 @@ If `nginx -t` reports an error, nothing is changed: put the backups back with `s
 Notes: the `/downloads/` location sets its own headers, so the APK download does not get these (that is fine). Responses from `/api/` already carry the backend's own stricter headers. These two sites are plain nginx files managed by Certbot, not CloudPanel sites; if a site appears under Sites in CloudPanel, edit its Vhost there instead.
 
 No new environment variables are required. Optional: `STAFF_JWT_EXPIRES_IN` (default `12h`).
+
+## Sign-in and sessions
+
+The single long-lived JWT was replaced by short access tokens, rotating refresh tokens and server-side sessions. See [AUTH.md](AUTH.md).

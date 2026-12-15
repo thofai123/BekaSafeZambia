@@ -5,7 +5,7 @@ import { useAuth } from "@/lib/AuthContext";
 import { useToast } from "@/components/ui/use-toast";
 import { Switch } from "@/components/ui/switch";
 import { submitPanic } from "@/lib/emergencyQueue";
-import { getToken } from "@/lib/app-params";
+import { getSessionId } from "@/lib/app-params";
 import { haptic } from "@/lib/haptics";
 
 const TAGLINES = [
@@ -39,7 +39,7 @@ export default function Dashboard() {
   }
   function begin() {
     if (stage.current !== "idle" || !user?.id) return;
-    const token = getToken();
+    const session = getSessionId();
     change("holding");
     setNotice("");
     timer.current = setTimeout(() => {
@@ -51,7 +51,7 @@ export default function Dashboard() {
       }).catch(() => {});
       function tick(seconds) {
         if (!seconds) {
-          if (token && token === getToken()) send(position);
+          if (session && session === getSessionId()) send(position);
           else { change("idle"); setNotice("Alert not sent. Sign in again."); }
           return;
         }

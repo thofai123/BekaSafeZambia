@@ -202,6 +202,7 @@ enum WhatsAppStep {
 model User {
   department_id String?
   department    Department? @relation(fields: [department_id], references: [id], onDelete: SetNull)
+  sessions      AuthSession[]
   id                     String   @id @default(cuid())
   email                  String   @unique
   password_hash          String?
@@ -542,4 +543,35 @@ model Department {
 model CaseCounter {
   year Int @id
   n    Int
+}
+
+// A signed-in device. Refresh tokens rotate inside it; reusing an old one ends it.
+model AuthSession {
+  id              String             @id @default(cuid())
+  user_id         String
+  user            User               @relation(fields: [user_id], references: [id], onDelete: Cascade)
+  client          String // "web" or "mobile"
+  device_label    String?
+  user_agent      String?
+  created_date    DateTime           @default(now())
+  last_used_at    DateTime           @default(now())
+  idle_expires_at DateTime
+  expires_at      DateTime
+  revoked_at      DateTime?
+  revoke_reason   String?
+  refresh_tokens  AuthRefreshToken[]
+
+  @@index([user_id])
+}
+
+// One refresh token of a session. Only a keyed hash is stored, never the token itself.
+model AuthRefreshToken {
+  id           String      @id @default(cuid())
+  session_id   String
+  session      AuthSession @relation(fields: [session_id], references: [id], onDelete: Cascade)
+  token_hash   String      @unique
+  created_date DateTime    @default(now())
+  used_at      DateTime?
+
+  @@index([session_id])
 }

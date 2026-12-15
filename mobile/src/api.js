@@ -1,58 +1,68 @@
 import Constants from "expo-constants";
 import * as SecureStore from "expo-secure-store";
 
+import { createSessionStore } from "./session";
+
 const BASE = (Constants.expoConfig?.extra?.apiUrl || "").replace(/\/$/, "");
-const KEY = "beka_token";
-let token = null;
-let sessionOwner = null;
 const PROFILE_KEY = "beka_offline_profile";
+let sessionOwner = null;
 export const getSessionOwner = () => sessionOwner;
 
-// Only a profile previously confirmed by /auth/me for this exact token can unlock offline reporting.
+// Sign-in tokens live only in secure storage (see session.js). "beka_token" was the old
+// single long-lived token; it is removed on start and no longer accepted by the server.
+export const session = createSessionStore({ storage: SecureStore, fetchImpl: (...a) => fetch(...a), baseUrl: BASE, legacyKeys: ["beka_token"] });
+
+/** The current session id: stable across token refreshes, so use it for "same session?" checks. */
+export const getSessionId = () => session.sessionId();
+
+// Only a profile previously confirmed by /auth/me for this exact session can unlock offline reporting.
 export async function rememberProfile(expected, me) {
-  if (!expected || token !== expected || !me?.id) return;
+  if (!expected || getSessionId() !== expected || !me?.id) return;
   sessionOwner = me.id;
   const profile = { id: me.id, role: me.role, consent_at: me.consent_at, email: me.email };
-  await SecureStore.setItemAsync(PROFILE_KEY, JSON.stringify({ token: expected, profile }));
+  await SecureStore.setItemAsync(PROFILE_KEY, JSON.stringify({ session: expected, profile }));
 }
 
 export async function offlineProfile(expected) {
   const cached = JSON.parse((await SecureStore.getItemAsync(PROFILE_KEY)) || "null");
-  if (!expected || token !== expected || cached?.token !== expected || !cached.profile?.id) return null;
+  if (!expected || getSessionId() !== expected || cached?.session !== expected || !cached.profile?.id) return null;
   sessionOwner = cached.profile.id;
   return cached.profile;
 }
-let onUnauthorized = () => {};
 
+let onUnauthorized = () => {};
 export const setUnauthorizedHandler = (fn) => { onUnauthorized = fn; };
-export const loadToken = async () => (token = await SecureStore.getItemAsync(KEY));
-export const getToken = () => token;
-export async function setToken(t) {
+session.onEnded(() => onUnauthorized());
+
+export const loadSession = () => session.load();
+
+/** Store the session from a sign-in response. */
+export async function startSession(res) {
   sessionOwner = null;
-  token = t;
-  if (t) await SecureStore.setItemAsync(KEY, t); else { await SecureStore.deleteItemAsync(KEY); await SecureStore.deleteItemAsync(PROFILE_KEY); }
+  await session.save(res);
+}
+
+export async function endSessionLocally() {
+  sessionOwner = null;
+  await session.clear();
+  await SecureStore.deleteItemAsync(PROFILE_KEY).catch(() => {});
 }
 
 export class ApiError extends Error {
-  constructor(message, status) { super(message); this.status = status; }
+  constructor(message, status, code) { super(message); this.status = status; this.code = code; }
 }
 
 export async function api(method, path, body, { form, timeout = 15000 } = {}) {
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), timeout);
   try {
-    const requestToken = token;
     const headers = {};
-    if (token) headers.Authorization = `Bearer ${token}`;
     if (body && !form) headers["Content-Type"] = "application/json";
-    const res = await fetch(`${BASE}${path}`, { method, headers, body: form ? body : body ? JSON.stringify(body) : undefined, signal: ctrl.signal });
+    const res = await session.authFetch(path, { method, headers, body: form ? body : body ? JSON.stringify(body) : undefined, signal: ctrl.signal });
     const text = await res.text();
     let data = null;
     try { data = text ? JSON.parse(text) : null; } catch { /* non-JSON */ }
-    if (!res.ok) {
-      if (res.status === 401 && requestToken && token === requestToken) onUnauthorized();
-      throw new ApiError(data?.message || data?.error || `Request failed (${res.status})`, res.status);
-    }
+    if (!res.ok) throw new ApiError(data?.message || data?.error || `Request failed (${res.status})`, res.status, data?.code);
     return data;
   } catch (e) {
     if (e instanceof ApiError) throw e;

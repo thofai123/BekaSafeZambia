@@ -4,7 +4,7 @@
 //
 // Each event has a stable client_idempotency_key — the backend deduplicates retries.
 
-import { getToken } from "@/lib/app-params";
+import { getSessionId } from "@/lib/app-params";
 import { apiClient } from "@/api/client";
 
 const DB_NAME = "safeguard_emergency";
@@ -100,15 +100,15 @@ export async function drainQueue() {
   if (!navigator.onLine) return { drained: 0, remaining: 0 };
 
   // Don't attempt delivery while signed out — it can never succeed.
-  const token = getToken();
-  if (!token) return { drained: 0, remaining: 0 };
+  const session = getSessionId();
+  if (!session) return { drained: 0, remaining: 0 };
   const authed = await apiClient.auth.me().catch(() => false);
   if (!authed) return { drained: 0, remaining: (await listQueue()).length };
 
   const queue = await listQueue();
   let drained = 0;
   for (const event of queue) {
-    if (token !== getToken()) break;
+    if (session !== getSessionId()) break; // signed out or someone else signed in
     if (!event.owner || event.owner !== authed.id) continue;
     try {
       const result = await apiClient.functions.invoke("triggerEmergency", {

@@ -60,7 +60,6 @@ export default function Register() {
     setLoading(true);
     try {
       const result = await apiClient.auth.verifyOtp({ email, otpCode });
-      if (result?.access_token) apiClient.auth.setToken(result.access_token);
       window.location.href = "/";
     } catch (err) {
       setError(err.message || "Invalid verification code");

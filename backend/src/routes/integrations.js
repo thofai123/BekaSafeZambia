@@ -154,7 +154,7 @@ export function ownedUploadUrl(url, email) {
 export async function serveUpload(req, res) {
   const file = req.params.file;
   if (!FILE_RE.test(file)) return res.status(404).end();
-  const okSig = req.query.sig && verifyFileLink(String(req.query.sig), file);
+  const okSig = req.query.sig && (await verifyFileLink(String(req.query.sig), file));
   if (!okSig && !(await canAccessFile(req.user, file))) return res.status(401).json({ message: "Authentication required" });
   res.setHeader("Cache-Control", "private, no-store");
   res.setHeader("X-Content-Type-Options", "nosniff");
@@ -168,7 +168,7 @@ export async function serveUpload(req, res) {
 router.post("/file-link", requireAuth, async (req, res) => {
   const file = path.basename(String(req.body?.file_url || ""));
   if (!(await canAccessFile(req.user, file))) return res.status(403).json({ message: "Forbidden" });
-  res.json({ url: `/uploads/${file}?sig=${encodeURIComponent(signFileLink(file))}` });
+  res.json({ url: `/uploads/${file}?sig=${encodeURIComponent(await signFileLink(file))}` });
 });
 
 export default router;

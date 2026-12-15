@@ -13,6 +13,7 @@ import { isAdmin, isStaff } from "../policies.js";
 import { isSuper, canManageRole, canManageUser, caseInScope, caseDeptWhere, routeDepartment } from "../lib/rbac.js";
 import crypto from "node:crypto";
 import { hashPassword } from "../auth.js";
+import { revokeAllSessions } from "../lib/sessions.js";
 import { sendEmail, staffSetupEmailHtml } from "../lib/email.js";
 import { ownedUploadUrl } from "./integrations.js";
 
@@ -250,6 +251,8 @@ router.post("/redeemAccessCode", requireAuth, async (req, res, next) => {
       await tx.accessCode.update({ where: { id: access.id }, data: { uses: { increment: 1 }, is_active: access.uses + 1 < access.max_uses } });
       await tx.user.update({ where: { id: req.user.id }, data: { role: "responder", token_version: { increment: 1 } } });
     });
+    // The new role needs staff session limits: sign in again (the app already asks for this).
+    await revokeAllSessions(req.user.id, "role_changed");
     await audit(req, "redeem_access_code", "User", req.user.id, { new_value: { role: "responder", code_label: access.label } });
     res.json({ success: true, role: "responder", relogin: true });
   } catch (e) { next(e); }
@@ -484,6 +487,10 @@ router.post("/adminSetSuspended", requireAuth, requireRole("super_admin", "admin
         }
       }
       await audit(req, suspended ? "suspend_user" : "unsuspend_user", "User", target.id, { new_value: { released_cases: n } }, tx);
+      return { n, id: target.id };
+    }).then(async ({ n, id }) => {
+      // A suspended person is signed out of every device at once.
+      if (suspended) await revokeAllSessions(id, "account_suspended");
       return n;
     });
     res.json({ success: true, released_cases: released });

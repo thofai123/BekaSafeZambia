@@ -1,6 +1,6 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import NetInfo from "@react-native-community/netinfo";
-import { api, getToken, getSessionOwner } from "./api";
+import { api, getSessionId, getSessionOwner } from "./api";
 
 const KEY = "beka_queue";
 const read = async () => JSON.parse((await AsyncStorage.getItem(KEY)) || "[]");
@@ -29,11 +29,11 @@ export function enqueue(fn, payload, owner) {
 }
 
 export function flushQueue(owner, deliverPanic, onPanic) {
-  const token = getToken();
+  const token = getSessionId();
   const run = drain.then(async () => {
     await writes;
     for (const item of await read()) {
-      if (!owner || getSessionOwner() !== owner || !token || getToken() !== token) return;
+      if (!owner || getSessionOwner() !== owner || !token || getSessionId() !== token) return;
       // Older ownerless entries cannot safely be attributed to anyone on a shared phone.
       if (item.owner !== owner) continue;
       const panic = item.fn === "triggerEmergency";
@@ -50,7 +50,7 @@ export function flushQueue(owner, deliverPanic, onPanic) {
       }
       await update((items) => items.filter((x) => !(x.owner === owner && x.id === item.id && x.ts === item.ts && x.fn === item.fn &&
         x.payload.client_idempotency_key === item.payload.client_idempotency_key)));
-      if (panic && getToken() === token) onPanic(outcome, item.payload.is_silent);
+      if (panic && getSessionId() === token) onPanic(outcome, item.payload.is_silent);
     }
   });
   drain = run.catch(() => {});

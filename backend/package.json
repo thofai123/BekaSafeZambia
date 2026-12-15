@@ -16,19 +16,23 @@
     "postinstall": "prisma generate",
     "test": "node --test test/rbac.test.js test/case-photos.test.js test/sms.test.js",
     "db:seed:resources": "node prisma/seed-resources.js",
-    "test:security": "node --test test/security.test.js"
+    "test:security": "node --test test/security.test.js test/auth.test.js",
+    "test:auth": "node --test test/auth.test.js"
   },
   "dependencies": {
     "@prisma/client": "^6.1.0",
+    "argon2": "^0.45.3",
     "bcryptjs": "^2.4.3",
+    "cookie-parser": "^1.4.7",
     "cors": "^2.8.5",
     "dotenv": "^16.4.7",
     "express": "^4.21.2",
     "file-type": "^21.3.4",
-    "jsonwebtoken": "^9.0.2",
+    "jose": "^6.3.1",
     "multer": "^2.5.0",
     "nodemailer": "^10.6.1",
-    "sharp": "^0.35.5"
+    "sharp": "^0.35.5",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "prisma": "^6.1.0"

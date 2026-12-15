@@ -1,4 +1,4 @@
-import { api, getToken, getSessionOwner } from "./api";
+import { api, getSessionId, getSessionOwner } from "./api";
 import { currentPosition, startTracking } from "./location";
 import { enqueue, pendingPanic } from "./offlineQueue";
 
@@ -9,13 +9,13 @@ const deliveries = new Map();
 export function deliverPanic(payload) {
   const key = payload.client_idempotency_key;
   if (!deliveries.has(key)) {
-    const token = getToken();
+    const token = getSessionId();
     const request = api("POST", "/functions/triggerEmergency", payload, { timeout: 12000 })
       .then((result) => {
         if (result?.success !== true || !result.case_id) {
           throw new Error(result?.error || "The server did not confirm the alert.");
         }
-        if (token && getToken() === token) startTracking(result.case_id).catch(() => {});
+        if (token && getSessionId() === token) startTracking(result.case_id).catch(() => {});
         return result;
       }).finally(() => deliveries.delete(key));
     deliveries.set(key, request);
@@ -24,7 +24,7 @@ export function deliverPanic(payload) {
 }
 
 async function submit(owner, silent) {
-  const token = getToken();
+  const token = getSessionId();
   const saved = await pendingPanic(owner).catch(() => null);
   if (saved) return { queued: true };
   const pos = await currentPosition(4000);
@@ -33,7 +33,7 @@ async function submit(owner, silent) {
     location_captured_at: pos ? new Date().toISOString() : null,
     client_idempotency_key: `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`,
   };
-  if (!token || !owner || getSessionOwner() !== owner || getToken() !== token) throw new Error("Sign in again to send the alert.");
+  if (!token || !owner || getSessionOwner() !== owner || getSessionId() !== token) throw new Error("Sign in again to send the alert.");
   try {
     return { result: await deliverPanic(payload) };
   } catch (error) {

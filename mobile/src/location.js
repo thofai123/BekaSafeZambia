@@ -2,6 +2,7 @@ import { Linking } from "react-native";
 import * as Location from "expo-location";
 import * as TaskManager from "expo-task-manager";
 import * as SecureStore from "expo-secure-store";
+import { createSessionStore } from "./session";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import Constants from "expo-constants";
 
@@ -10,15 +11,17 @@ import Constants from "expo-constants";
 export const TASK = "beka-live-location";
 const ACTIVE_KEY = "beka_active_case";
 const BASE = (Constants.expoConfig?.extra?.apiUrl || "").replace(/\/$/, "");
+// The background task may run without the app's screens loaded, so it reads the session from
+// secure storage itself and refreshes it the same careful way (see session.js).
+const backgroundSession = createSessionStore({ storage: SecureStore, fetchImpl: (...a) => fetch(...a), baseUrl: BASE });
 
 async function sharePosition(loc) {
   try {
-    const token = await SecureStore.getItemAsync("beka_token");
     const caseId = await AsyncStorage.getItem(ACTIVE_KEY);
-    if (!token || !caseId) return;
-    await fetch(`${BASE}/functions/updateLiveLocation`, {
+    if (!caseId || !(await backgroundSession.load())) return;
+    await backgroundSession.authFetch("/functions/updateLiveLocation", {
       method: "POST",
-      headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+      headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ case_id: caseId, location_lat: loc.coords.latitude, location_lng: loc.coords.longitude }),
     });
   } catch { /* next update retries */ }

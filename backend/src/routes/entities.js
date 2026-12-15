@@ -1,6 +1,7 @@
 import express from "express";
 import { Prisma } from "@prisma/client";
 import { prisma, asSystem } from "../db.js";
+import { revokeAllSessions } from "../lib/sessions.js";
 import { policies, isStaff, isAdmin, isSuper, NEVER_CLIENT_SET, STAFF_ROLES } from "../policies.js";
 import { caseDeptWhere, caseInScope, caseIdsInScope, routeDepartment } from "../lib/rbac.js";
 import { audit } from "../lib/audit.js";
@@ -357,6 +358,8 @@ router.put("/:name/:id", async (req, res, next) => {
           return row;
         })
       : await model.update({ where: { id: req.params.id }, data });
+    // Someone whose role changed signs in again, so their session gets the new role's limits.
+    if (req.params.name === "User" && data.token_version !== undefined) await revokeAllSessions(existing.id, "role_changed");
     res.json(shape(req.params.name, policy, req.user, updated));
   } catch (e) { next(e); }
 });
