@@ -24,7 +24,7 @@ import { requireAuth } from "../auth.js";
 import { hashPassword, verifyPassword, comparePassword } from "../lib/passwords.js";
 import { createSession, rotateRefreshToken, revokeSession, revokeAllSessions, listSessions, sessionOfRefreshToken, AuthError } from "../lib/sessions.js";
 import { clientOf, sendSession, clearSessionCookies, refreshCookie, csrfMatches } from "../lib/authTransport.js";
-import { sendEmail, passwordResetEmailHtml, otpEmailHtml } from "../lib/email.js";
+import { sendEmail, codeEmail } from "../lib/email.js";
 import { randomCode, rateLimit, isLocked, recordFailure, clearFailures } from "../lib/security.js";
 import { UPLOAD_DIR } from "./integrations.js";
 
@@ -107,7 +107,7 @@ router.post("/register", async (req, res, next) => {
       },
     });
     const code = await issueEmailCode(b.email, b.email, 10);
-    const r = await sendEmail({ to: b.email, subject: "BEKA — Verify your email", html: otpEmailHtml(code) });
+    const r = await sendEmail({ to: b.email, ...codeEmail("verify", code) });
     // Signed in straight away so the app can continue onboarding (and HELP works) while the email is verified.
     return startSession(req, res, 201, user, {
       otp_sent: r.ok, ...(r.ok ? {} : { email_error: r.error || "We couldn't send your verification code. Use Resend code to try again." }),
@@ -137,7 +137,7 @@ router.post("/login", async (req, res, next) => {
     // Administrators sign in with a second step: a code sent to their email.
     if ((user.role === "admin" || user.role === "super_admin") && ADMIN_MFA) {
       const code = await issueEmailCode(b.email, "admin-login", 10);
-      const r = await sendEmail({ to: b.email, subject: "BEKA — Administrator sign-in code", html: otpEmailHtml(code) });
+      const r = await sendEmail({ to: b.email, ...codeEmail("signIn", code) });
       if (!r.ok) return res.status(503).json({ message: r.error || "We couldn't send the sign-in code. Please try again shortly." });
       return res.json({ mfa_required: true, email: b.email });
     }
@@ -351,7 +351,7 @@ router.post("/resend-otp", async (req, res, next) => {
     const user = await prisma.user.findUnique({ where: { email: b.email } });
     if (!user) return res.json({ success: true, delivered: true });
     const code = await issueEmailCode(b.email, b.email, 10);
-    const r = await sendEmail({ to: b.email, subject: "BEKA — Verify your email", html: otpEmailHtml(code) });
+    const r = await sendEmail({ to: b.email, ...codeEmail("verify", code) });
     if (!r.ok) return res.status(503).json({ message: r.error || "We couldn't resend your verification code. Please try again shortly." });
     res.json({ success: true, delivered: true });
   } catch (e) { next(e); }
@@ -366,7 +366,7 @@ router.post("/reset-password/request", async (req, res, next) => {
     const user = await prisma.user.findUnique({ where: { email: b.email } });
     if (user) {
       const code = await issueEmailCode(b.email, "password-reset", 15);
-      const result = await sendEmail({ to: b.email, subject: "BEKA — Password Reset Code", html: passwordResetEmailHtml(code) });
+      const result = await sendEmail({ to: b.email, ...codeEmail("reset", code) });
       if (!result.ok) return res.status(503).json({ message: result.error || "We couldn't send your reset code. Please try again shortly." });
     }
     res.json({ success: true });

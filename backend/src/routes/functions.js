@@ -14,7 +14,7 @@ import { isSuper, canManageRole, canManageUser, caseInScope, caseDeptWhere, rout
 import crypto from "node:crypto";
 import { hashPassword } from "../auth.js";
 import { revokeAllSessions } from "../lib/sessions.js";
-import { sendEmail, staffSetupEmailHtml } from "../lib/email.js";
+import { sendEmail, codeEmail } from "../lib/email.js";
 import { ownedUploadUrl } from "./integrations.js";
 
 const clip = (v, n) => (v === null || v === undefined || v === "" ? null : String(v).slice(0, n));
@@ -393,7 +393,7 @@ async function issueSetupCode(tx, email) {
   return code;
 }
 async function emailSetupCode(email, code) {
-  return sendEmail({ to: email, subject: "BEKA — your staff account is ready", html: staffSetupEmailHtml(code) });
+  return sendEmail({ to: email, ...codeEmail("staffSetup", code, { email }) });
 }
 
 // Staff the caller is allowed to see: a super admin sees everyone, an admin sees their own department.
