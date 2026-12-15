@@ -32,18 +32,42 @@ The serious problems were in **who can see and change what**. Department adminis
 | 18 | Low | AI staff prompts mixed survivor text with instructions (prompt injection). | Mitigated (fenced as data) |
 | 19 | Low | API responses had no CSP / Permissions-Policy / CORP headers. | Fixed |
 | 20 | Low | Edge showed two "show password" eyes on password fields. | Fixed (UI) |
+| 21 | Hardening | No second line of defence in the database: one API bug exposed everything. | Added PostgreSQL row-level security (below) |
+| 22 | Medium | Sign-in for an unknown email answered faster than for a real one, revealing which emails are registered. | Fixed (equal-time check) |
+| 23 | Medium | Staff sessions lasted 7 days. | Staff 12 hours (`STAFF_JWT_EXPIRES_IN`); survivors stay 7 days so HELP always works |
+| 24 | Low | Staff passwords could be 8 characters; common passwords were accepted. | Staff 12+, common passwords refused for everyone |
 
 Checked and found sound: SQL injection (all queries parameterised; the one raw query uses tagged parameters), CORS (only the configured origins; tested), JWT (HS256 pinned, expiry, token version revocation, production refuses a weak secret), password hashing (bcrypt cost 12), sign-in lockout, upload type detection by content and re-encoding of images, AI keys never sent to apps, no secrets in either web build, no secrets in Git history, `.env` files ignored by Git, the phone app keeps its token in the encrypted SecureStore.
+
+## Database row-level security
+
+PostgreSQL now enforces the most important rules itself, as a second lock behind the API.
+Migration: `backend/prisma/migrations/20261215000000_row_level_security`.
+
+| Table | Who can see or change rows |
+|---|---|
+| Case | the reporter; admins and responders of the handling department (or unrouted cases); super admins. Responders cannot move a case to another department. |
+| IncidentLog, EmergencyContact | only the person who wrote them, for every role |
+| Notification | only the person it is for; staff and the system may create them |
+| TwoFactorCode, OtpVerification | only the person the code belongs to, or server sign-in logic |
+| AuditLog | anyone acting adds entries; only a super admin reads; **nobody can edit or delete** |
+
+How it works: each request's queries run inside a transaction that first sets `beka.role`, `beka.email` and `beka.dept` (`backend/src/db.js`). Sign-in flows, officer alerts, staff invites, case transfers, background jobs and seeds run as `system`, which is trusted server logic used only after the code has checked permissions. A connection that sets nothing (someone with the database password using `psql`) gets no rows. The PostgreSQL superuser (`sudo -u postgres psql`) is not affected, so **run backups and manual queries as `postgres`**.
+
+What it protects against: bugs or injection in the API (like findings 1 to 5) can no longer expose private records or other departments' cases. What it does not protect against: someone who steals the database password can set the context themselves, and someone with root on the server can do anything. Those are covered by keeping PostgreSQL on localhost only, a strong rotated password, and server patching.
 
 ## Files changed
 
 - `backend/src/routes/entities.js`: owner-only reads for private records; write rules rebuilt per policy (owner, department, assignment); case-linked records follow their case; user list limited to the department's staff and non-anonymous reporters; locations never listed; alerts scoped for responders.
 - `backend/src/routes/functions.js`: department check on `aiCaseAssist`; `sendAlertSMS` admins only; report attachments must be the reporter's own uploads; text length limits; phone codes hashed; device fields bounded.
 - `backend/src/routes/integrations.js`: file access only through a case the person can work on; documents download with a sandbox CSP; `ownedUploadUrl` helper.
-- `backend/src/auth.js`: token types (`access`, `file`); department loaded on every request.
-- `backend/src/routes/auth.js`: typed, bounded profile updates; correct "phone changed" check.
+- `backend/src/auth.js`: token types (`access`, `file`); department loaded on every request; 12-hour staff sessions; equal-time password checks.
+- `backend/src/routes/auth.js`: typed, bounded profile updates; correct "phone changed" check; stronger password rules.
 - `backend/src/index.js`: CSP, Permissions-Policy and CORP on API responses; production error logs without personal data.
-- `backend/src/db.js`: Prisma error printing off in production.
+- `backend/src/db.js`: Prisma error printing off in production; per-request database context for row-level security.
+- `backend/src/app.js` (new): the application, shared by the server and the tests. `index.js` only starts it.
+- `backend/prisma/migrations/20261215000000_row_level_security` (new).
+- `backend/src/lib/audit.js`, `backend/src/lib/dispatch.js`: audit entries written append-only; officer alerts run as server logic.
 - `backend/src/lib/aiFeatures.js`: case text fenced as untrusted data.
 - `backend/test/security.test.js` (new) and `backend/package.json` (`npm run test:security`).
 - `app/src/index.css`: single password eye.
@@ -52,8 +76,9 @@ Checked and found sound: SQL injection (all queries parameterised; the one raw q
 ## Tests
 
 - `npm test` (existing RBAC, upload and SMS tests): 15 passed.
-- `npm run test:security` against a real PostgreSQL database: 13 passed. The same tests run on the code before these fixes: 9 of 10 access checks failed, which confirms they detect the problems.
-  They cover: every role against private records, update-to-read, cross-department edits and deletes, alerts, evidence re-linking, the user list and locations, AI and SMS functions, token confusion, document headers, report attachments, filter operators and SQL text, sign-in lockout, profile validation.
+- `npm run test:security` against a real PostgreSQL database with row-level security on: 16 checks, all passed. Run on the code before these fixes, 9 of the first 10 access checks failed, which confirms they detect the problems.
+  They cover: every role against private records, update-to-read, cross-department edits and deletes, alerts, evidence re-linking, the user list and locations, AI and SMS functions, token confusion, document headers, report attachments, filter operators and SQL text, sign-in lockout, profile validation, the database rules queried directly for each role, an append-only audit trail, staff assignment, status change and transfer end to end, officer alerts on HELP, staff session length and sign-in timing.
+- A wider smoke run of 59 everyday actions (survivor, responder, admin, super admin, account deletion) with row-level security on: all worked, every action wrote its audit entry, officer alerts arrived.
 - Full server started in production mode: security headers present, unknown origins get no CORS header, malformed JSON gets a 400, server errors return "Something went wrong" and the log holds no personal data.
 - Dependency audit: web app 0, landing 0, backend 4 high in Prisma's command-line tools (see below).
 - Both web builds searched for keys and secret names: none.
@@ -63,7 +88,7 @@ The security tests need a **throwaway** database (`TEST_DATABASE_URL`) and refus
 ## Remaining risks
 
 1. **Secrets that appeared in chat or old files must be rotated** (Brevo, Gemini, Groq, Africala, database password, JWT secret). This is the most urgent open item.
-2. **No database row-level security.** Access is enforced in the API with one database user. Adding PostgreSQL RLS is an architectural change; I have not made it without your approval.
+2. **Row-level security covers the most sensitive tables, not all.** Messages, case timeline entries, evidence records, panic alerts and the user table are still protected by the API only. They can be added the same way.
 3. **Email verification is not required before reporting or HELP.** This is deliberate for an emergency app; staff accounts are created by administrators.
 4. **The web app keeps its sign-in token in localStorage.** Moving to HttpOnly cookies needs CSRF protection and changes to the phone app's sign-in; the page CSP below reduces the XSS risk meanwhile.
 5. **Prisma 6 command-line tools** have 4 high advisories (`effect`, `deepmerge-ts`). They run only during `prisma generate/migrate`, not in the API. Fix with the planned Prisma 7 upgrade.
@@ -74,7 +99,9 @@ The security tests need a **throwaway** database (`TEST_DATABASE_URL`) and refus
 
 ## Production deployment checklist
 
-- [ ] Apply the patch, `git push`, then on the server `git pull`, `npm ci -w backend`, `pm2 restart beka-backend`.
+- [ ] Apply the patch, `git push`, then on the server `git pull`, `npm ci -w backend`, `npm run db:deploy` (adds row-level security), `pm2 restart beka-backend`.
+- [ ] Back up as the superuser from now on: `sudo -u postgres pg_dump -Fc safe4all > backup.dump` (the app login no longer sees every row).
+- [ ] Check PostgreSQL listens only on this machine: `sudo ss -ltnp | grep 5432` must show `127.0.0.1` (or `::1`), not `0.0.0.0`.
 - [ ] Rebuild and upload the web app (`app/dist`) for the password-eye fix; rebuild the landing page with vite 7.3.8.
 - [ ] Rotate every exposed secret; update `backend/.env`; restart.
 - [ ] Confirm `NODE_ENV=production`, `CORS_ORIGINS` lists only the three BEKA origins, `ADMIN_MFA` is not `off`.
@@ -86,15 +113,44 @@ The security tests need a **throwaway** database (`TEST_DATABASE_URL`) and refus
 
 ## Server settings (nginx, for app.safe4all.online and safe4all.online)
 
-Add inside each `server { … listen 443 … }` block. A `location` with its own `add_header` (for example `/downloads/`) does not inherit these, so repeat them there if needed.
+1. Create the shared header file:
 
-```nginx
+```bash
+sudo tee /etc/nginx/snippets/beka-security-headers.conf >/dev/null <<'NGINX'
+server_tokens off;
 add_header X-Content-Type-Options "nosniff" always;
 add_header X-Frame-Options "DENY" always;
 add_header Referrer-Policy "strict-origin-when-cross-origin" always;
 add_header Strict-Transport-Security "max-age=31536000; includeSubDomains" always;
 add_header Permissions-Policy "camera=(self), microphone=(self), geolocation=(self)" always;
 add_header Content-Security-Policy-Report-Only "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob: https://*.tile.openstreetmap.org https://*.basemaps.cartocdn.com https://unpkg.com; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'" always;
+NGINX
 ```
 
-Then `sudo nginx -t && sudo systemctl reload nginx`. No new environment variables are needed for the backend.
+2. Back up the two site files, then add one `include` line inside each HTTPS server block:
+
+```bash
+sudo cp /etc/nginx/sites-enabled/app.safe4all.online.conf ~/app.safe4all.online.conf.before-headers
+sudo cp /etc/nginx/sites-enabled/safe4all.online.conf ~/safe4all.online.conf.before-headers
+sudo sed -i '0,/server_name app.safe4all.online;/s//&\n    include snippets\/beka-security-headers.conf;/' /etc/nginx/sites-enabled/app.safe4all.online.conf
+sudo sed -i 's#ssl_certificate_key /etc/letsencrypt/live/safe4all.online/privkey.pem;#&\n    include snippets/beka-security-headers.conf;#' /etc/nginx/sites-enabled/safe4all.online.conf
+grep -n "beka-security-headers" /etc/nginx/sites-enabled/app.safe4all.online.conf /etc/nginx/sites-enabled/safe4all.online.conf
+```
+
+Each file should show the line exactly once.
+
+3. Test and apply:
+
+```bash
+sudo nginx -t && sudo systemctl reload nginx
+curl -sI https://app.safe4all.online | grep -iE "strict-transport|x-frame|content-security"
+curl -sI https://safe4all.online | grep -iE "strict-transport|x-frame|content-security"
+```
+
+If `nginx -t` reports an error, nothing is changed: put the backups back with `sudo cp ~/app.safe4all.online.conf.before-headers /etc/nginx/sites-enabled/app.safe4all.online.conf` (and the same for the other file).
+
+4. For about a week, use the app with the browser's developer console open (F12). Lines starting `[Report Only] Refused to load…` show anything the policy would block. When there are none (or after adding the missing host), change `Content-Security-Policy-Report-Only` to `Content-Security-Policy` in the snippet file, then `sudo nginx -t && sudo systemctl reload nginx`.
+
+Notes: the `/downloads/` location sets its own headers, so the APK download does not get these (that is fine). Responses from `/api/` already carry the backend's own stricter headers. These two sites are plain nginx files managed by Certbot, not CloudPanel sites; if a site appears under Sites in CloudPanel, edit its Vhost there instead.
+
+No new environment variables are required. Optional: `STAFF_JWT_EXPIRES_IN` (default `12h`).

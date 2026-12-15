@@ -1,5 +1,5 @@
 import express from "express";
-import { prisma } from "../db.js";
+import { prisma, asSystem } from "../db.js";
 import { requireAuth, requireRole } from "../auth.js";
 import { sendSms, SMS_TYPE, stripPlus, normalizeZambianPhone, buildMapsLink } from "../lib/sms.js";
 import { randomCode, rateLimit } from "../lib/security.js";
@@ -246,10 +246,10 @@ router.post("/redeemAccessCode", requireAuth, async (req, res, next) => {
       await audit(req, "redeem_failed", "AccessCode", code.slice(0, 4) + "…");
       return res.status(400).json({ error: "Invalid or inactive code" });
     }
-    await prisma.$transaction([
-      prisma.accessCode.update({ where: { id: access.id }, data: { uses: { increment: 1 }, is_active: access.uses + 1 < access.max_uses } }),
-      prisma.user.update({ where: { id: req.user.id }, data: { role: "responder", token_version: { increment: 1 } } }),
-    ]);
+    await prisma.$transaction(async (tx) => {
+      await tx.accessCode.update({ where: { id: access.id }, data: { uses: { increment: 1 }, is_active: access.uses + 1 < access.max_uses } });
+      await tx.user.update({ where: { id: req.user.id }, data: { role: "responder", token_version: { increment: 1 } } });
+    });
     await audit(req, "redeem_access_code", "User", req.user.id, { new_value: { role: "responder", code_label: access.label } });
     res.json({ success: true, role: "responder", relogin: true });
   } catch (e) { next(e); }
@@ -421,7 +421,8 @@ router.post("/adminCreateStaff", requireAuth, requireRole("super_admin", "admin"
 
     let result;
     try {
-      result = await prisma.$transaction(async (tx) => {
+      // System context: the invite code belongs to the new person, not to the admin. Permissions were checked above.
+      result = await asSystem(() => prisma.$transaction(async (tx) => {
         if (departmentId && !(await tx.department.findFirst({ where: { id: departmentId, is_active: true } }))) throw fail(400, "That department doesn't exist or is switched off");
         if (await tx.user.findUnique({ where: { email } })) throw fail(409, "That email already has an account");
         const user = await tx.user.create({
@@ -434,7 +435,7 @@ router.post("/adminCreateStaff", requireAuth, requireRole("super_admin", "admin"
         const code = await issueSetupCode(tx, email);
         await audit(req, "create_staff", "User", user.id, { new_value: { email, role, department_id: departmentId } }, tx);
         return { user, code };
-      });
+      }));
     } catch (e) { if (e.code === "P2002") return res.status(409).json({ error: "That email already has an account" }); throw e; }
     const mail = await emailSetupCode(email, result.code);
     res.json({ success: true, id: result.user.id, invite_sent: mail.ok });
@@ -491,13 +492,14 @@ router.post("/adminSetSuspended", requireAuth, requireRole("super_admin", "admin
 
 router.post("/adminResendInvite", requireAuth, requireRole("super_admin", "admin"), async (req, res, next) => {
   try {
-    const { email, code } = await prisma.$transaction(async (tx) => {
+    // System context for the code row (it belongs to the staff member); canManageUser is checked inside.
+    const { email, code } = await asSystem(() => prisma.$transaction(async (tx) => {
       const target = await tx.user.findUnique({ where: { id: String(req.body?.user_id || "") } });
       if (!target || !canManageUser(req.user, target)) throw fail(403, "You can't change this account");
       const c = await issueSetupCode(tx, target.email);
       await audit(req, "resend_staff_invite", "User", target.id, {}, tx);
       return { email: target.email, code: c };
-    });
+    }));
     const mail = await emailSetupCode(email, code);
     res.json({ success: true, invite_sent: mail.ok });
   } catch (e) { send(res, next, e); }
@@ -524,7 +526,8 @@ router.post("/adminAssignCase", requireAuth, requireRole("super_admin", "admin")
       await tx.caseUpdate.create({
         data: { case_id: c.id, update_type: "assignment", old_value: c.assigned_responder, new_value: responder.email, note: req.body?.note || null, updated_by_name: req.user.full_name || req.user.email, created_by: req.user.email },
       });
-      await tx.notification.create({ data: { recipient_email: responder.email, title: "Case assigned to you", body: `${c.case_id || c.id} was assigned to you.`, type: "assignment", related_case_id: c.id, created_by: "system" } });
+      // createMany: the admin may create this notification but not read it back (it belongs to the responder).
+      await tx.notification.createMany({ data: [{ recipient_email: responder.email, title: "Case assigned to you", body: `${c.case_id || c.id} was assigned to you.`, type: "assignment", related_case_id: c.id, created_by: "system" }] });
       await audit(req, "assign_case", "Case", c.id, { related_case_id: c.id, previous_value: { assigned_responder: c.assigned_responder }, new_value: { assigned_responder: responder.email } }, tx);
       return { email: responder.email, ref: c.case_id || c.id, id: c.id };
     });
@@ -536,7 +539,9 @@ router.post("/adminAssignCase", requireAuth, requireRole("super_admin", "admin")
 // Move a case to another department (for example, from the GBV desk to Child Protection).
 router.post("/adminTransferCase", requireAuth, requireRole("super_admin", "admin"), async (req, res, next) => {
   try {
-    const moved = await prisma.$transaction(async (tx) => {
+    // System context: after the transfer the case belongs to a department this admin may no longer
+    // read, which the database would otherwise refuse. caseInScope() below is the permission check.
+    const moved = await asSystem(() => prisma.$transaction(async (tx) => {
       const c = await tx.case.findUnique({ where: { id: String(req.body?.case_id || "") } });
       const to = await tx.department.findFirst({ where: { id: String(req.body?.department_id || ""), is_active: true } });
       if (!c || !to) throw fail(400, "Case or department not valid");
@@ -550,7 +555,7 @@ router.post("/adminTransferCase", requireAuth, requireRole("super_admin", "admin
       await tx.caseUpdate.create({ data: { case_id: c.id, update_type: "transfer", old_value: c.department_id, new_value: to.id, note: req.body?.note || `Transferred to ${to.name}`, updated_by_name: req.user.full_name || req.user.email, created_by: req.user.email } });
       await audit(req, "transfer_case", "Case", c.id, { related_case_id: c.id, previous_value: { department_id: c.department_id }, new_value: { department_id: to.id } }, tx);
       return { ref: c.case_id || c.id, id: c.id, dept: to };
-    });
+    }));
     await alertStaff({ departmentId: moved.dept.id, title: "Case transferred to your department", body: `${moved.ref} was transferred to ${moved.dept.name}.`, type: "case_update", relatedCaseId: moved.id, urgent: true });
     res.json({ success: true });
   } catch (e) { send(res, next, e); }

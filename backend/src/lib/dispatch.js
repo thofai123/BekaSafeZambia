@@ -1,10 +1,15 @@
-import { prisma } from "../db.js";
+import { prisma, asSystem } from "../db.js";
 import { sendSms } from "./sms.js";
 import { pushToEmails } from "./push.js";
 
 // Tell all staff about something urgent: in-app row + push + (for panics) SMS.
 // If a departmentId is given, only that department's staff, super admins and staff with no department are told.
-export async function alertStaff({ title, body, type, relatedCaseId, departmentId = null, urgent = false, sms = false }) {
+// Runs as trusted server logic: a survivor's HELP press must be able to notify officers.
+export function alertStaff(opts) {
+  return asSystem(() => alertStaffNow(opts));
+}
+
+async function alertStaffNow({ title, body, type, relatedCaseId, departmentId = null, urgent = false, sms = false }) {
   const staff = await prisma.user.findMany({
     where: {
       role: { in: ["super_admin", "admin", "responder"] }, deleted_at: null, suspended: false,

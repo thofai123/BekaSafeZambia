@@ -19,6 +19,9 @@ export async function audit(req, action_type, entity_type, entity_id, extra = {}
       created_by: req.user?.email || "system",
     },
   };
-  if (db !== prisma) return db.auditLog.create(row);
-  try { return await prisma.auditLog.create(row); } catch (e) { console.error("[audit] failed:", e.message); }
+  // createMany writes without reading the row back: the audit trail is append-only and only a
+  // super admin may read it (database row-level security), so the writer must not need to.
+  const write = (client) => client.auditLog.createMany({ data: [row.data] });
+  if (db !== prisma) return write(db);
+  try { return await write(prisma); } catch (e) { console.error("[audit] failed:", e.message); }
 }

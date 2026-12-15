@@ -1,6 +1,6 @@
 import express from "express";
 import { Prisma } from "@prisma/client";
-import { prisma } from "../db.js";
+import { prisma, asSystem } from "../db.js";
 import { policies, isStaff, isAdmin, isSuper, NEVER_CLIENT_SET, STAFF_ROLES } from "../policies.js";
 import { caseDeptWhere, caseInScope, caseIdsInScope, routeDepartment } from "../lib/rbac.js";
 import { audit } from "../lib/audit.js";
@@ -313,7 +313,11 @@ router.post("/:name", async (req, res, next) => {
           await audit(req, "create", req.params.name, row.id, { new_value: data }, tx);
           return row;
         })
-      : await model.create({ data });
+      : req.params.name === "Notification" && data.recipient_email !== req.user.email
+        // Staff may send a notification to someone else but not read that person's inbox, so the
+        // row is written as server logic after canCreate() above has allowed it.
+        ? await asSystem(() => model.create({ data }))
+        : await model.create({ data });
     res.status(201).json(shape(req.params.name, policy, req.user, created));
   } catch (e) { next(e); }
 });

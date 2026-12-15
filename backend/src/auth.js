@@ -13,12 +13,16 @@ if (!secret || secret.length < 32 || /change-me|replace-with|secret123/i.test(se
 }
 const JWT_SECRET = secret;
 const JWT_EXPIRES_IN = process.env.JWT_EXPIRES_IN || "7d";
+// Staff sessions are short: a lost or shared console login stops working the same day.
+// Survivors stay signed in longer so HELP always works without a password.
+const STAFF_JWT_EXPIRES_IN = process.env.STAFF_JWT_EXPIRES_IN || "12h";
+const STAFF = ["super_admin", "admin", "responder"];
 
 export function signToken(user) {
   return jwt.sign(
     { sub: user.id, email: user.email, role: user.role, tv: user.token_version || 0, typ: "access" },
     JWT_SECRET,
-    { expiresIn: JWT_EXPIRES_IN, algorithm: "HS256" },
+    { expiresIn: STAFF.includes(user.role) ? STAFF_JWT_EXPIRES_IN : JWT_EXPIRES_IN, algorithm: "HS256" },
   );
 }
 
@@ -44,8 +48,13 @@ export async function hashPassword(plain) {
   return bcrypt.hash(plain, 12);
 }
 
+// A real hash of a random value, used so a sign-in for an unknown email takes as long as one
+// for a real account (otherwise response time reveals which emails are registered).
+const DUMMY_HASH = bcrypt.hashSync(Math.random().toString(36), 12);
+
 export async function comparePassword(plain, hash) {
-  if (!hash || typeof plain !== "string") return false;
+  if (typeof plain !== "string") return false;
+  if (!hash) { await bcrypt.compare(plain, DUMMY_HASH); return false; }
   return bcrypt.compare(plain, hash);
 }
 

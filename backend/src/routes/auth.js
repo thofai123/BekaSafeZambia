@@ -14,7 +14,12 @@ const ADMIN_MFA = process.env.ADMIN_MFA !== "off";
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 const normEmail = (e) => String(e || "").trim().toLowerCase();
-const strongEnough = (p) => typeof p === "string" && p.length >= 8 && p.length <= 128;
+const STAFF_ROLES = ["super_admin", "admin", "responder"];
+// Common passwords that pass a length check but fall to the first guesses of an attacker.
+const COMMON = new Set(["password", "password1", "password123", "12345678", "123456789", "1234567890", "qwerty123", "iloveyou", "11111111", "00000000", "abcd1234", "zambia123", "lusaka123", "admin123", "welcome1", "letmein123", "changeme"]);
+const strongEnough = (p, role) =>
+  typeof p === "string" && p.length <= 128 && p.length >= (STAFF_ROLES.includes(role) ? 12 : 8) && !COMMON.has(p.toLowerCase());
+const passwordRule = (role) => (STAFF_ROLES.includes(role) ? "Staff passwords need at least 12 characters and must not be a common password" : "Password must be at least 8 characters and not a common password");
 const ip = (req) => req.ip || req.socket?.remoteAddress || "unknown";
 
 function publicUser(u) {
@@ -38,7 +43,7 @@ router.post("/register", async (req, res, next) => {
     const email = normEmail(req.body?.email);
     const { password, full_name } = req.body || {};
     if (!EMAIL_RE.test(email)) return res.status(400).json({ message: "Enter a valid email address" });
-    if (!strongEnough(password)) return res.status(400).json({ message: "Password must be at least 8 characters" });
+    if (!strongEnough(password, "survivor")) return res.status(400).json({ message: passwordRule("survivor") });
 
     const existing = await prisma.user.findUnique({ where: { email } });
     if (existing) return res.status(409).json({ message: "Email already registered" });
@@ -69,7 +74,9 @@ router.post("/login", async (req, res, next) => {
       return res.status(429).json({ message: "Too many failed sign-in attempts. Please wait a few minutes and try again." });
     }
     const user = email ? await prisma.user.findUnique({ where: { email } }) : null;
-    const ok = user && !user.deleted_at && (await comparePassword(req.body?.password, user.password_hash));
+    // Always run the password check, even for unknown emails, so timing reveals nothing.
+    const passwordOk = await comparePassword(req.body?.password, user?.password_hash);
+    const ok = user && !user.deleted_at && passwordOk;
     if (!ok) {
       recordFailure(keyEmail, 10 * 60 * 1000);
       recordFailure(keyIp, 10 * 60 * 1000);
@@ -94,7 +101,8 @@ router.post("/login-2fa", async (req, res, next) => {
     const email = normEmail(req.body?.email);
     if (!rateLimit(`mfaip:${ip(req)}`, 20, 10 * 60 * 1000).ok) return res.status(429).json({ message: "Too many attempts. Please wait." });
     const user = email ? await prisma.user.findUnique({ where: { email } }) : null;
-    if (!user || user.deleted_at || user.suspended || !(await comparePassword(req.body?.password, user.password_hash))) return res.status(401).json({ message: "Invalid sign-in" });
+    const passwordOk = await comparePassword(req.body?.password, user?.password_hash);
+    if (!user || user.deleted_at || user.suspended || !passwordOk) return res.status(401).json({ message: "Invalid sign-in" });
     const record = await prisma.twoFactorCode.findFirst({ where: { user_email: email, consumed: false, created_by: "admin-login" }, orderBy: { created_date: "desc" } });
     if (!record || new Date(record.expires_at) < new Date()) return res.status(400).json({ message: "Code expired. Sign in again." });
     const tried = await prisma.twoFactorCode.update({ where: { id: record.id }, data: { attempts: { increment: 1 } } });
@@ -178,18 +186,18 @@ router.delete("/me", requireAuth, async (req, res, next) => {
       const f = path.basename(String(ev.file_url || ""));
       if (f) for (const p of [path.join(UPLOAD_DIR, f), path.join(UPLOAD_DIR, `${f}.meta.json`)]) fs.rmSync(p, { force: true });
     }
-    await prisma.$transaction([
-      prisma.evidenceVault.deleteMany({ where: { created_by: email } }),
-      prisma.emergencyContact.deleteMany({ where: { created_by: email } }),
-      prisma.incidentLog.deleteMany({ where: { created_by: email } }),
-      prisma.notification.deleteMany({ where: { recipient_email: email } }),
-      prisma.deviceToken.deleteMany({ where: { user_email: email } }),
-      prisma.twoFactorCode.deleteMany({ where: { user_email: email } }),
-      prisma.otpVerification.deleteMany({ where: { created_by: email } }),
+    await prisma.$transaction(async (tx) => {
+      await tx.evidenceVault.deleteMany({ where: { created_by: email } });
+      await tx.emergencyContact.deleteMany({ where: { created_by: email } });
+      await tx.incidentLog.deleteMany({ where: { created_by: email } });
+      await tx.notification.deleteMany({ where: { recipient_email: email } });
+      await tx.deviceToken.deleteMany({ where: { user_email: email } });
+      await tx.twoFactorCode.deleteMany({ where: { user_email: email } });
+      await tx.otpVerification.deleteMany({ where: { created_by: email } });
       // Cases are kept for safeguarding/legal reasons but no longer identify the person.
-      prisma.case.updateMany({ where: { OR: [{ created_by: email }, { reporter_email: email }] }, data: { created_by: "deleted-user", reporter_email: null, reporter_user_id: null, survivor_name: null, survivor_contact: null } }),
-      prisma.user.delete({ where: { id: user.id } }),
-    ]);
+      await tx.case.updateMany({ where: { OR: [{ created_by: email }, { reporter_email: email }] }, data: { created_by: "deleted-user", reporter_email: null, reporter_user_id: null, survivor_name: null, survivor_contact: null } });
+      await tx.user.delete({ where: { id: user.id } });
+    });
     res.json({ success: true });
   } catch (e) { next(e); }
 });
@@ -252,7 +260,8 @@ router.post("/reset-password", async (req, res, next) => {
     const email = normEmail(req.body?.email);
     const { reset_token, new_password } = req.body || {};
     if (!email || !reset_token || !new_password) return res.status(400).json({ message: "email, reset_token and new_password required" });
-    if (!strongEnough(new_password)) return res.status(400).json({ message: "Password must be at least 8 characters" });
+    const owner = await prisma.user.findUnique({ where: { email }, select: { role: true } });
+    if (!strongEnough(new_password, owner?.role)) return res.status(400).json({ message: passwordRule(owner?.role) });
 
     const record = await prisma.twoFactorCode.findFirst({ where: { user_email: email, consumed: false, created_by: "password-reset" }, orderBy: { created_date: "desc" } });
     if (!record || new Date(record.expires_at) < new Date()) return res.status(400).json({ message: "Invalid or expired token" });
