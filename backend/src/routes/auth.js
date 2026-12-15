@@ -54,6 +54,7 @@ const schemas = {
   verifyOtp: z.object({ email: Email, otp: Code, device_label: Device }),
   email: z.object({ email: Email }),
   reset: z.object({ email: Email, reset_token: Code, new_password: z.string().max(1024) }),
+  resetCheck: z.object({ email: Email, reset_token: Code }),
   refresh: z.object({ refresh_token: z.string().min(32).max(128).optional() }),
 };
 function parse(schema, req, res) {
@@ -373,6 +374,35 @@ router.post("/reset-password/request", async (req, res, next) => {
   } catch (e) { next(e); }
 });
 
+// Checks a password-reset code without using it up. Every attempt is counted before the comparison
+// (so parallel guesses can't get around the limit); a correct code gets its attempt back, so
+// "check the code" and then "set the password" cost the person only failed tries.
+async function checkResetCode(email, token) {
+  const record = await prisma.twoFactorCode.findFirst({ where: { user_email: email, consumed: false, created_by: "password-reset" }, orderBy: { created_date: "desc" } });
+  if (!record || new Date(record.expires_at) < new Date()) return { status: 400, message: "Invalid or expired token" };
+  const tried = await prisma.twoFactorCode.update({ where: { id: record.id }, data: { attempts: { increment: 1 } } });
+  if (tried.attempts > 5) {
+    await prisma.twoFactorCode.update({ where: { id: record.id }, data: { consumed: true } });
+    return { status: 429, message: "Too many wrong attempts. Please request a new code." };
+  }
+  if (!(await comparePassword(token, record.code_hash))) return { status: 400, message: "Invalid token" };
+  await prisma.twoFactorCode.update({ where: { id: record.id }, data: { attempts: { decrement: 1 } } });
+  return { record };
+}
+
+// Step 1 of the reset screens: is this code right? Nothing changes on the account.
+router.post("/reset-password/verify", async (req, res, next) => {
+  try {
+    if (!rateLimit(`resetconfirm:${ip(req)}`, 20, 15 * 60 * 1000).ok) return res.status(429).json({ message: "Too many attempts. Please wait." });
+    const b = parse(schemas.resetCheck, req, res); if (!b) return;
+    const r = await checkResetCode(b.email, b.reset_token);
+    if (!r.record) return res.status(r.status).json({ message: r.message });
+    res.json({ success: true });
+  } catch (e) { next(e); }
+});
+
+// Step 2: the same code again with the new password. The code is checked again here, so the
+// password can never be changed without it.
 router.post("/reset-password", async (req, res, next) => {
   try {
     if (!rateLimit(`resetconfirm:${ip(req)}`, 20, 15 * 60 * 1000).ok) return res.status(429).json({ message: "Too many attempts. Please wait." });
@@ -380,17 +410,11 @@ router.post("/reset-password", async (req, res, next) => {
     const owner = await prisma.user.findUnique({ where: { email: b.email }, select: { id: true, role: true } });
     if (!strongEnough(b.new_password, owner?.role)) return res.status(400).json({ message: passwordRule(owner?.role), code: "weak_password" });
 
-    const record = await prisma.twoFactorCode.findFirst({ where: { user_email: b.email, consumed: false, created_by: "password-reset" }, orderBy: { created_date: "desc" } });
-    if (!record || new Date(record.expires_at) < new Date()) return res.status(400).json({ message: "Invalid or expired token" });
-    const tried = await prisma.twoFactorCode.update({ where: { id: record.id }, data: { attempts: { increment: 1 } } });
-    if (tried.attempts > 5) {
-      await prisma.twoFactorCode.update({ where: { id: record.id }, data: { consumed: true } });
-      return res.status(429).json({ message: "Too many wrong attempts. Please request a new code." });
-    }
-    if (!(await comparePassword(b.reset_token, record.code_hash))) return res.status(400).json({ message: "Invalid token" });
+    const r = await checkResetCode(b.email, b.reset_token);
+    if (!r.record) return res.status(r.status).json({ message: r.message });
 
     await prisma.user.update({ where: { email: b.email }, data: { password_hash: await hashPassword(b.new_password), token_version: { increment: 1 } } });
-    await prisma.twoFactorCode.update({ where: { id: record.id }, data: { consumed: true } });
+    await prisma.twoFactorCode.update({ where: { id: r.record.id }, data: { consumed: true } });
     // A new password ends every existing session (someone else may have had the old one).
     if (owner) await revokeAllSessions(owner.id, "password_reset");
     res.json({ success: true });

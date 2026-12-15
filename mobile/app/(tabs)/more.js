@@ -3,7 +3,7 @@ import { Switch, View, Alert, Pressable, AppState, Linking } from "react-native"
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useRouter } from "expo-router";
 import { foregroundPermission, enableForeground } from "../../src/location";
-import { MapPin, Timer, EyeOff, FolderOpen, Lock, FileText, FileSignature, ShieldCheck, Bell, HelpCircle, LogOut, KeyRound, Mic, ChevronDown, ChevronUp } from "lucide-react-native";
+import { Download, MapPin, Timer, EyeOff, FolderOpen, Lock, FileText, FileSignature, ShieldCheck, Bell, HelpCircle, LogOut, KeyRound, Mic, ChevronDown, ChevronUp } from "lucide-react-native";
 import { lockEnabled, setPin, clearPin } from "../../src/lock";
 import { api } from "../../src/api";
 import { getBlockScreenshots, setBlockScreenshots, getCancelWindow, setCancelWindow } from "../../src/prefs";
@@ -11,6 +11,7 @@ import { useAuth } from "../../src/auth";
 import { Screen, Text, Group, Row, Sheet, Input, Btn, Err, Segmented, Avatar, SectionLabel } from "../../src/ui";
 import { C, useMode } from "../../src/theme";
 import PhoneInput from "../../src/PhoneInput";
+import { useUpdate, installedVersion } from "../../src/update";
 
 const FAQ = [
   ["What does the HELP button do?", "It sends an emergency alert with your location to responders and to your emergency contacts."],
@@ -67,12 +68,19 @@ export default function SettingsScreen() {
   const savePin = async () => { await setPin(newPin); setNewPin(""); setLockOn(true); close(); };
   const del = async () => { try { await deleteAccount(pw); } catch (e) { setErr(e.message); } };
   const name = user?.full_name || "Your account";
+  const update = useUpdate();
 
   return (
     <Screen title="Settings">
       <Group>
         <Row onPress={() => setSheet("profile")} title={name} sub={user?.email} leading={<Avatar name={name} size={48} />} />
       </Group>
+
+      {update ? (
+        <Group>
+          <Row icon={Download} title={`Update available: BEKA ${update.version}`} sub="Downloads the new version. Your account and data stay." onPress={() => Linking.openURL(update.url)} />
+        </Group>
+      ) : null}
 
       <Group title="Appearance">
         <View style={{ padding: 12 }}><Segmented options={[["system", "System"], ["light", "Light"], ["dark", "Dark"]]} value={mode} onChange={setMode} /></View>
@@ -97,6 +105,7 @@ export default function SettingsScreen() {
       <Group title="About">
         <Row icon={HelpCircle} title="Help and FAQ" onPress={() => setSheet("help")} />
         <Row icon={FileText} title="Terms and privacy" onPress={() => setSheet("legal")} />
+        <Row title="Version" value={installedVersion() || "1.0"} chevron={false} />
       </Group>
 
       <Group>

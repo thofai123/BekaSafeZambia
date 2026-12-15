@@ -285,6 +285,39 @@ test("authentication and sessions", { skip: !dbReady && "set TEST_DATABASE_URL t
     assert.equal((await http("GET", "/entities/AuthSession", { headers: bearer(mine1.access_token) })).status, 404);
   });
 
+  await t.test("password reset: the code is checked first, then the new password is set", async () => {
+    const u = await person("reset2");
+    const code = "654321";
+    await sys(() => prisma.twoFactorCode.create({ data: { user_email: u.email, code_hash: bcrypt.hashSync(code, 4), expires_at: new Date(Date.now() + 600e3).toISOString(), created_by: "password-reset" } }));
+    const check = (c) => http("POST", "/auth/reset-password/verify", { body: { email: u.email, reset_token: c } });
+    const attempts = async () => (await sys(() => prisma.twoFactorCode.findFirst({ where: { user_email: u.email, created_by: "password-reset" } }))).attempts;
+
+    assert.equal((await check("000000")).status, 400, "a wrong code is refused");
+    assert.equal(await attempts(), 1, "a wrong code costs an attempt");
+    const ok = await check(code);
+    assert.equal(ok.status, 200, JSON.stringify(ok.json));
+    assert.equal(await attempts(), 1, "a right code costs nothing");
+    const stillOld = await http("POST", "/auth/login", { body: { email: u.email, password: PASSWORD }, headers: MOBILE });
+    assert.equal(stillOld.status, 200, "checking the code changes nothing on the account");
+
+    const noCode = await http("POST", "/auth/reset-password", { body: { email: u.email, reset_token: "111111", new_password: "Another-new-password-7" } });
+    assert.equal(noCode.status, 400, "the password step still needs the right code");
+    const set = await http("POST", "/auth/reset-password", { body: { email: u.email, reset_token: code, new_password: "Another-new-password-7" } });
+    assert.equal(set.status, 200, JSON.stringify(set.json));
+    assert.equal((await check(code)).status, 400, "the code is used up once the password is set");
+    const fresh = await http("POST", "/auth/login", { body: { email: u.email, password: "Another-new-password-7" }, headers: MOBILE });
+    assert.equal(fresh.status, 200);
+  });
+
+  await t.test("password reset: five wrong checks lock the code", async () => {
+    const u = await person("reset3");
+    const code = "222333";
+    await sys(() => prisma.twoFactorCode.create({ data: { user_email: u.email, code_hash: bcrypt.hashSync(code, 4), expires_at: new Date(Date.now() + 600e3).toISOString(), created_by: "password-reset" } }));
+    for (let i = 0; i < 5; i++) assert.equal((await http("POST", "/auth/reset-password/verify", { body: { email: u.email, reset_token: "999999" } })).status, 400);
+    const locked = await http("POST", "/auth/reset-password/verify", { body: { email: u.email, reset_token: code } });
+    assert.equal(locked.status, 429, "even the right code is refused after five wrong tries");
+  });
+
   await t.test("a password reset, suspension, deletion or role change ends every session", async () => {
     const u = await person("reset");
     const s = await mobileLogin(u);

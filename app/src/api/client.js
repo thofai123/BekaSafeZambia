@@ -237,6 +237,9 @@ const auth = {
   resetPasswordRequest: (email) =>
     request("POST", "/auth/reset-password/request", { body: { email } }),
 
+  verifyResetCode: ({ email, resetToken }) =>
+    request("POST", "/auth/reset-password/verify", { body: { email, reset_token: resetToken } }),
+
   resetPassword: ({ email, resetToken, newPassword }) =>
     request("POST", "/auth/reset-password", {
       body: { email, reset_token: resetToken, new_password: newPassword },

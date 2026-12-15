@@ -7,6 +7,8 @@ import { Home, HandHeart, MessageCircleHeart, Users, Settings } from "lucide-rea
 import { C } from "../../src/theme";
 import { Text, TabInset } from "../../src/ui";
 import { run, onRunChange, reduceMotionNow } from "../../src/transition";
+import { checkForUpdate, firstNoticeFor } from "../../src/update";
+import { toast } from "../../src/toast";
 
 // Floating frosted bar. Five equal columns, so the middle one is exactly centred. Every tab is an
 // icon with its name underneath; the active one turns orange. Talk is the larger orange circle.
@@ -81,6 +83,15 @@ function TabBar({ state, navigation }) {
 
 export default function TabsLayout() {
   const ins = useSafeAreaInsets();
+  // A newer APK on the website: say so once per version, a few seconds after opening, as a toast
+  // that never covers or blocks HELP. The download itself is in Settings.
+  useEffect(() => {
+    const t = setTimeout(async () => {
+      const u = await checkForUpdate();
+      if (u && (await firstNoticeFor(u.versionCode))) toast(`BEKA ${u.version || "update"} is ready. Open Settings to update.`, { tone: "info", ms: 6000 });
+    }, 4000);
+    return () => clearTimeout(t);
+  }, []);
   return (
     <TabInset.Provider value={BAR_H + Math.max(ins.bottom, 10) + 4 + 16}>
       <Tabs tabBar={(props) => <TabBar {...props} />} screenOptions={{ headerShown: false, sceneStyle: { backgroundColor: C.bg } }}>

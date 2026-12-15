@@ -68,12 +68,6 @@ nav.scrolled{box-shadow:0 0 0 1px var(--line),0 12px 36px -10px rgba(192,57,15,0
 nav ul{list-style:none;display:flex;gap:1.9rem}
 nav ul a{color:var(--muted);text-decoration:none;font-size:0.88rem;font-weight:500;transition:color 0.2s ease}
 nav ul a:hover{color:var(--text)}
-.qx{display:inline-flex;align-items:center;gap:6px;height:38px;padding:0 14px;border-radius:12px;border:0;cursor:pointer;
-  background:rgba(42,10,4,0.07);color:var(--text);font:inherit;font-size:0.84rem;font-weight:600;transition:transform 160ms var(--ease),background-color 0.2s ease}
-.qx .ic{width:15px;height:15px}
-.qx:active{transform:scale(0.97)}
-@media(hover:hover) and (pointer:fine){.qx:hover{background:rgba(42,10,4,0.11)}}
-
 /* BUTTONS */
 .btn{display:inline-flex;align-items:center;justify-content:center;gap:0.55rem;height:52px;padding:0 1.6rem;border-radius:16px;
   font:inherit;font-size:1rem;font-weight:600;text-decoration:none;cursor:pointer;border:0;white-space:nowrap;
@@ -91,9 +85,6 @@ nav ul a:hover{color:var(--text)}
 /* HERO */
 .hero{padding:8.5rem 1.5rem 4.5rem}
 .hero-grid{max-width:1120px;margin:0 auto;display:grid;grid-template-columns:1.05fr 1fr;gap:3rem;align-items:center}
-.eyebrow{display:inline-flex;align-items:center;gap:8px;font-size:0.8rem;font-weight:600;color:var(--red);
-  background:rgba(255,255,255,0.6);box-shadow:0 0 0 1px var(--line);padding:6px 12px 6px 10px;border-radius:999px;margin-bottom:1.4rem}
-.eyebrow i{width:7px;height:7px;border-radius:50%;background:var(--green-bright);box-shadow:0 0 0 3px rgba(61,214,140,0.2)}
 h1{font-size:clamp(2.7rem,5.6vw,4.6rem);font-weight:700;line-height:1.02;letter-spacing:-0.035em;margin-bottom:1.3rem}
 h1 em{white-space:nowrap;font-style:normal;background:linear-gradient(90deg,var(--red-bright),var(--amber));-webkit-background-clip:text;background-clip:text;color:transparent}
 .hero-sub{font-size:1.12rem;color:var(--muted);max-width:32rem;margin-bottom:2rem;text-wrap:pretty}
@@ -287,10 +278,15 @@ h1 em{white-space:nowrap;font-style:normal;background:linear-gradient(90deg,var(
 .final-card > *{position:relative}
 .final-card h2{color:#fff;margin-bottom:0.9rem}
 .final-card p{color:rgba(255,255,255,0.9);max-width:34rem;margin:0 auto 2rem;font-size:1.05rem}
-.final-card .btn-primary{background:#fff;color:var(--red);box-shadow:0 12px 30px -12px rgba(42,10,4,0.5)}
-@media(hover:hover) and (pointer:fine){.final-card .btn-primary:hover{background:var(--deep)}}
-.app-url{display:inline-flex;align-items:center;gap:0.35rem;margin-top:1.1rem;color:rgba(255,255,255,0.9);font-size:0.9rem;text-underline-offset:3px}
-.app-url .ic{width:15px;height:15px}
+.store-badges{display:flex;gap:0.75rem;justify-content:center;flex-wrap:wrap;margin-bottom:1.6rem}
+.store-badge{display:inline-flex;align-items:center;gap:0.7rem;background:#1a0805;color:#fff;padding:0.65rem 1.2rem 0.65rem 1rem;border-radius:14px;
+  box-shadow:0 10px 26px -12px rgba(42,10,4,0.6),inset 0 0 0 1px rgba(255,255,255,0.08);cursor:default}
+.store-badge svg{width:24px;height:24px;fill:#fff;flex:0 0 auto}
+.store-badge > span{display:flex;flex-direction:column;line-height:1.1;text-align:left}
+.store-badge small{font-size:0.66rem;opacity:0.75;letter-spacing:0.02em}
+.store-badge strong{font-size:1.02rem;font-weight:600;letter-spacing:-0.01em}
+.final-now{font-size:0.95rem;color:rgba(255,255,255,0.9);margin:0 auto !important}
+.final-now a{color:#fff;font-weight:600;text-underline-offset:3px}
 
 /* FOOTER */
 footer{padding:3.5rem 1.5rem 2.5rem;border-top:1px solid var(--line);background:rgba(255,255,255,0.35)}
@@ -345,7 +341,6 @@ body.menu-open{overflow:hidden}
   nav{height:56px;padding:0 7px 0 16px;gap:8px}
   .nav-btn-desktop{display:none}
   .hamburger{display:flex}
-  .qx{height:42px;padding:0 12px}
   h1{font-size:clamp(2.35rem,10.6vw,3rem)}
   .hero-sub{font-size:1rem}
   .cta-row .btn{flex:1 1 100%}
@@ -376,7 +371,7 @@ body.menu-open{overflow:hidden}
   .demo *{animation:none !important}
   .steps li{opacity:1}
   .reveal{transform:none;transition:opacity 0.3s ease}
-  .btn,.tel,.qx,.tile{transition:none}
+  .btn,.tel,.tile{transition:none}
 }
 @media(prefers-reduced-transparency:reduce){
   nav,.mobile-menu{background:#fff2ec;backdrop-filter:none;-webkit-backdrop-filter:none}
@@ -425,7 +420,6 @@ const PAGE_HTML = String.raw`
     <li><a href="#who">Who it's for</a></li>
     <li><a href="#help-now">Helplines</a></li>
   </ul>
-  <button type="button" class="qx" data-quick-exit title="Leave this site now">${svg(I.x)}Quick exit</button>
   <a href="https://app.safe4all.online" target="_blank" rel="noopener" class="btn btn-primary btn-sm nav-btn-desktop"><span data-app-label>Open BEKA</span></a>
   <span class="nav-slot" style="width:42px;flex:0 0 auto" aria-hidden="true"></span>
 </nav>
@@ -434,18 +428,17 @@ const PAGE_HTML = String.raw`
 <section class="hero">
   <div class="hero-grid">
     <div>
-      <div class="eyebrow"><i></i>GBV emergency response for Zambia</div>
       <h1>When seconds matter, <em>reach help</em> quietly.</h1>
       <p class="hero-sub">BEKA connects survivors of gender-based violence with responders, shelters and legal aid. One press and hold sends your alert and your location.</p>
       <div class="cta-row">
-        <a id="get-app-hero" href="https://app.safe4all.online" target="_blank" rel="noopener" class="btn btn-primary">${svg(I.arrow)}<span id="get-app-hero-label">Get BEKA free</span></a>
+        <a id="get-app-hero" href="https://app.safe4all.online" target="_blank" rel="noopener" class="btn btn-primary"><span id="get-app-hero-label">Get BEKA</span></a>
         <a href="#how" class="btn btn-ghost">How it works</a>
       </div>
       <p id="get-app-alt" class="get-app-alt" hidden></p>
       <ul class="trust">
         <li>${svg(I.check)}Free for survivors</li>
         <li>${svg(I.check)}English, Bemba, Nyanja, Tonga, Lozi</li>
-        <li>${svg(I.check)}Silent mode and Quick exit</li>
+        <li>${svg(I.check)}Silent mode for discreet alerts</li>
       </ul>
     </div>
     ${DEMO}
@@ -577,12 +570,14 @@ const PAGE_HTML = String.raw`
 
 <section class="final">
   <div class="final-card">
-    <div class="kicker" style="color:rgba(255,255,255,0.85)">Get started</div>
-    <h2>Free for everyone who needs it.</h2>
+    <div class="kicker" style="color:rgba(255,255,255,0.85)">Get BEKA</div>
+    <h2>Coming soon to the app stores.</h2>
     <p id="final-cta-copy">BEKA is free for survivors, responders, NGOs, shelters and government agencies across Zambia. Open it in your browser on any phone or computer, and add it to your home screen.</p>
-    <a href="https://app.safe4all.online" target="_blank" rel="noopener" class="btn btn-primary">${svg(I.arrow)}<span data-app-label>Open BEKA</span></a>
-    <br>
-    <a href="https://app.safe4all.online" target="_blank" rel="noopener" class="app-url"><span data-app-label>app.safe4all.online</span></a>
+    <div class="store-badges">
+      <span class="store-badge" role="img" aria-label="App Store: coming soon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16.365 1.43c0 1.14-.467 2.23-1.23 3.02-.82.86-2.15 1.52-3.26 1.43-.13-1.12.42-2.29 1.17-3.04.84-.85 2.27-1.49 3.32-1.41zM20.5 17.49c-.49 1.14-.73 1.65-1.36 2.66-.88 1.42-2.13 3.18-3.67 3.19-1.37.01-1.72-.89-3.58-.88-1.86.01-2.24.9-3.61.89-1.54-.01-2.72-1.6-3.6-3.01C2.21 16.5 1.92 11.96 3.45 9.62c1.08-1.66 2.79-2.63 4.39-2.63 1.63 0 2.66.9 4.01.9 1.31 0 2.11-.9 4-.9 1.43 0 2.94.78 4.02 2.13-3.53 1.94-2.96 6.99.63 8.37z"/></svg><span><small>Coming soon on the</small><strong>App Store</strong></span></span>
+      <span class="store-badge" role="img" aria-label="Google Play: coming soon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.6 1.85a1.5 1.5 0 0 0-.6 1.2v17.9c0 .47.21.9.56 1.18l10.16-10.13L3.6 1.85zM14.84 13.04l2.84 2.84-11.6 6.68c-.18.1-.4.16-.62.14l9.38-9.66zm0-2.08L5.46 1.3c.2-.02.42.04.6.14l11.61 6.69-2.83 2.83zM21.5 11.1l-3.21-1.85-3.05 3.05 3.05 3.05 3.21-1.85a1.5 1.5 0 0 0 0-2.4z"/></svg><span><small>Coming soon on</small><strong>Google Play</strong></span></span>
+    </div>
+    <p class="final-now">Available now: <a href="https://app.safe4all.online" target="_blank" rel="noopener"><span data-app-label>open BEKA in your browser</span></a></p>
   </div>
 </section>
 </main>
@@ -647,10 +642,6 @@ export function Home() {
       off.push(() => el.removeEventListener(type, fn));
     };
 
-    // Quick exit: leave for a neutral site and replace this page in history.
-    document.querySelectorAll("[data-quick-exit]").forEach((b) =>
-      on(b, "click", () => window.location.replace("https://www.google.com/search?q=weather")),
-    );
     document.querySelectorAll("[data-cookie-settings]").forEach((a) =>
       on(a, "click", (e) => {
         e.preventDefault();
@@ -683,7 +674,7 @@ export function Home() {
     const getAppAlt = document.getElementById("get-app-alt");
     if (getAppLabel && getAppAlt) {
       if (isAndroid) {
-        getAppLabel.textContent = "Get BEKA for Android";
+        getAppLabel.textContent = "Get BEKA";
         getAppAlt.textContent = "Downloads the app. If Android asks, allow installs from your browser.";
       } else if (isIOS) {
         getAppAlt.innerHTML =

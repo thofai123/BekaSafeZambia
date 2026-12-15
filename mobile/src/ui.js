@@ -180,12 +180,19 @@ export function Sheet({ visible, onClose, title, children }) {
   const ins = useSafeAreaInsets();
   const y = useRef(new Animated.Value(900)).current; const op = useRef(new Animated.Value(0)).current;
   const [mounted, setMounted] = useState(visible);
+  const wanted = useRef(visible); wanted.current = visible;
+  const anim = useRef(null);
   useEffect(() => {
+    anim.current?.stop();
     if (visible) {
       setMounted(true);
-      Animated.parallel([Animated.timing(y, { toValue: 0, duration: 260, easing: E.drawer, useNativeDriver: true }), Animated.timing(op, { toValue: 1, duration: 200, useNativeDriver: true })]).start();
+      anim.current = Animated.parallel([Animated.timing(y, { toValue: 0, duration: 260, easing: E.drawer, useNativeDriver: true }), Animated.timing(op, { toValue: 1, duration: 200, useNativeDriver: true })]);
+      anim.current.start();
     } else if (mounted) {
-      Animated.parallel([Animated.timing(y, { toValue: 900, duration: 200, easing: E.out, useNativeDriver: true }), Animated.timing(op, { toValue: 0, duration: 160, useNativeDriver: true })]).start(() => setMounted(false));
+      anim.current = Animated.parallel([Animated.timing(y, { toValue: 900, duration: 200, easing: E.out, useNativeDriver: true }), Animated.timing(op, { toValue: 0, duration: 160, useNativeDriver: true })]);
+      // Only remove the sheet if the close finished and nobody re-opened it meanwhile. An interrupted
+      // close used to remove a sheet that had just been opened again, and its row then did nothing.
+      anim.current.start(({ finished }) => { if (finished && !wanted.current) setMounted(false); });
     }
   }, [visible]);
   if (!mounted) return null;

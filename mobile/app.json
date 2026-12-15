@@ -3,7 +3,7 @@
     "name": "BEKA",
     "slug": "beka",
     "scheme": "beka",
-    "version": "1.0.2",
+    "version": "1.0.3",
     "orientation": "portrait",
     "userInterfaceStyle": "automatic",
     "icon": "./assets/icon.png",
@@ -61,7 +61,7 @@
     },
     "android": {
       "package": "online.safe4all.beka",
-      "versionCode": 2,
+      "versionCode": 3,
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
         "backgroundColor": "#f05a08"
