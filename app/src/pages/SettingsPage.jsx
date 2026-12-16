@@ -268,9 +268,9 @@ export default function SettingsPage() {
             <div className="flex items-center justify-between">
               <div className="flex-1 pr-4">
                 <Label>Share location with responders</Label>
-                <p className="text-xs text-muted-foreground mt-0.5">Your GPS location is shared when you trigger an emergency alert</p>
+                <p className="text-xs text-muted-foreground mt-0.5">Your location is always shared when you send an emergency alert, so responders can find you</p>
               </div>
-              <Switch checked={form.privacy_share_location} onCheckedChange={(v) => updatePreference("privacy_share_location", v)} />
+              <span className="text-sm font-medium text-muted-foreground">Always on</span>
             </div>
             <div className="flex items-center justify-between">
               <div className="flex-1 pr-4">

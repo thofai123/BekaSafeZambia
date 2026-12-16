@@ -5,7 +5,7 @@ import { FileText, FolderOpen } from "lucide-react";
 import { useAuth } from "@/lib/AuthContext";
 import { useToast } from "@/components/ui/use-toast";
 import { Switch } from "@/components/ui/switch";
-import { submitPanic } from "@/lib/emergencyQueue";
+import { submitPanic, followFirstFix } from "@/lib/emergencyQueue";
 import { getSessionId } from "@/lib/app-params";
 import { haptic } from "@/lib/haptics";
 import { homeEntranceMode, homeRevealed, homeEntranceStarted, onBootChange } from "@/lib/boot";
@@ -58,6 +58,37 @@ function useHomeEntrance(eligible) {
   });
 }
 
+// Location permission for this site: "granted", "prompt", "denied", "unsupported",
+// or "unknown" when the browser can't say until it is asked.
+function useLocationPermission() {
+  const [state, setState] = useState(() => (navigator.geolocation ? "unknown" : "unsupported"));
+  useEffect(() => {
+    if (!navigator.geolocation || !navigator.permissions?.query) return;
+    let status, live = true;
+    navigator.permissions.query({ name: "geolocation" }).then((s) => {
+      if (!live) return;
+      status = s; setState(s.state);
+      s.onchange = () => setState(s.state);
+    }).catch(() => {});
+    return () => { live = false; if (status) status.onchange = null; };
+  }, []);
+  // Asking for a position shows the browser's prompt. A timeout still means permission is on.
+  const ask = () => new Promise((resolve) => {
+    if (!navigator.geolocation) return resolve(false);
+    navigator.geolocation.getCurrentPosition(() => { setState("granted"); resolve(true); },
+      (err) => { const ok = err.code !== err.PERMISSION_DENIED; setState(ok ? "granted" : "denied"); resolve(ok); },
+      { enableHighAccuracy: false, timeout: 10000, maximumAge: 60000 });
+  });
+  return [state, ask];
+}
+
+const LOCATION_HELP = {
+  prompt: "Turn on location to use HELP. An alert always includes where you are, so responders can find you.",
+  unknown: "Turn on location to use HELP. An alert always includes where you are, so responders can find you.",
+  denied: "Location is blocked for this site. Allow it in your browser's site settings, then hold HELP again.",
+  unsupported: "This browser can't share your location, so it can't send an alert. Use the BEKA app instead.",
+};
+
 export default function Dashboard() {
   const { user } = useAuth();
   const enter = useHomeEntrance(!!user);
@@ -68,6 +99,11 @@ export default function Dashboard() {
   const [notice, setNotice] = useState("");
   const timer = useRef(null);
   const stage = useRef("idle");
+  const [geo, askLocation] = useLocationPermission();
+  async function turnOnLocation() {
+    const ok = await askLocation();
+    setNotice(ok ? "Location is on. Hold HELP to send an alert." : LOCATION_HELP[navigator.geolocation ? "denied" : "unsupported"] + " In immediate danger, call 991.");
+  }
   function change(value) {
     stage.current = value;
     setPhase(value);
@@ -83,16 +119,17 @@ export default function Dashboard() {
   }
   function begin() {
     if (stage.current !== "idle" || !user?.id) return;
+    // Location is required for an alert: holding HELP without it asks for permission instead.
+    if (geo !== "granted") { turnOnLocation(); return; }
     const session = getSessionId();
     change("holding");
     setNotice("");
     timer.current = setTimeout(() => {
       let position;
-      // Read a previously granted fix during the cancellation window. Never wait for GPS.
-      if (user.privacy_share_location !== false) navigator.permissions?.query({ name: "geolocation" }).then(p => {
-        if (p.state === "granted") navigator.geolocation?.getCurrentPosition(pos => { position = pos; },
-          () => {}, { enableHighAccuracy: true, timeout: 2900, maximumAge: 30000 });
-      }).catch(() => {});
+      // Read a fix during the cancellation window. Never wait for GPS: without a fix the alert
+      // still goes, and followFirstFix sends the position as soon as the browser finds it.
+      navigator.geolocation?.getCurrentPosition(pos => { position = pos; },
+        () => {}, { enableHighAccuracy: true, timeout: 2900, maximumAge: 30000 });
       function tick(seconds) {
         if (!seconds) {
           if (session && session === getSessionId()) send(position);
@@ -113,6 +150,7 @@ export default function Dashboard() {
         owner: user.id, is_silent: silent, location_lat: pos?.coords.latitude,
         location_lng: pos?.coords.longitude, location_captured_at: pos && new Date(pos.timestamp).toISOString(),
       });
+      if (!pos && r?.case_id) followFirstFix(r.case_id);
       const ref = r?.case_ref ? " Case " + r.case_ref + "." : "";
       const warn = queued || r?.delivery?.channels_failed;
       const message = queued ? (error ? "Alert not confirmed. Saved for retry." : "Saved offline. Will send automatically when connection is restored.")
@@ -136,7 +174,7 @@ export default function Dashboard() {
           setNotice("Cancelled. No alert was sent.");
         }}>CANCEL</button>
       </div> :
-      <button aria-label="Hold to get help" disabled={phase === "sending"} onContextMenu={e => e.preventDefault()}
+      <button aria-label={geo === "granted" ? "Hold to get help" : "Help. Location is off. Press to turn it on."} disabled={phase === "sending"} onContextMenu={e => e.preventDefault()}
         onPointerDown={e => { if (e.isPrimary && !e.button) { e.currentTarget.setPointerCapture(e.pointerId); begin(); } }}
         onPointerUp={release} onPointerCancel={release} onLostPointerCapture={release} onBlur={release}
         onKeyDown={e => { if ([" ", "Enter"].includes(e.key) && !e.repeat) { e.preventDefault(); begin(); } }}
@@ -148,6 +186,10 @@ export default function Dashboard() {
     </motion.div>
     <motion.div {...enter(2)} className="space-y-4">
       {notice && <p role="status">{notice}</p>}
+      {geo !== "granted" && <div className="bg-card rounded-2xl p-4 space-y-3" role="note">
+        <p className="text-sm">{LOCATION_HELP[geo]} In immediate danger, call <a href="tel:991" className="font-semibold underline">991</a>.</p>
+        {(geo === "prompt" || geo === "unknown") && <button type="button" onClick={turnOnLocation} className="w-full py-3 rounded-xl font-semibold bg-primary text-primary-foreground">Turn on location</button>}
+      </div>}
       <div className="flex items-center justify-between"><label htmlFor="silent"><strong>Silent mode</strong><span className="block text-sm text-muted-foreground">No vibration or sound when you trigger</span></label>
         <Switch id="silent" checked={silent} disabled={phase !== "idle"} onCheckedChange={setSilent} /></div>
       <div className="grid grid-cols-2 gap-3">{[["Report", FileText, "report"], ["My cases", FolderOpen, "cases"]].map(([label, Icon, path]) =>

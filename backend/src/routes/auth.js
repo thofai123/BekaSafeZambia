@@ -274,6 +274,8 @@ router.patch("/me", requireAuth, async (req, res, next) => {
     }
     // A profile picture must be an image this server stores, or an https address.
     if (data.profile_picture && !/^(https:\/\/|\/uploads\/)/.test(data.profile_picture)) return res.status(400).json({ message: "profile_picture must be an uploaded image" });
+    // Emergency alerts always share the location, so this setting can no longer be switched off.
+    if (body.privacy_share_location === false) return res.status(400).json({ message: "Location sharing is required for emergency alerts" });
     for (const k of SELF_FLAGS) {
       if (!(k in body)) continue;
       if (typeof body[k] !== "boolean") return res.status(400).json({ message: `${k} must be true or false` });

@@ -1,5 +1,5 @@
 import { api, getSessionId, getSessionOwner } from "./api";
-import { currentPosition, startTracking } from "./location";
+import { currentPosition, foregroundPermission, startTracking } from "./location";
 import { enqueue, pendingPanic } from "./offlineQueue";
 
 const submissions = new Map();
@@ -27,6 +27,10 @@ async function submit(owner, silent) {
   const token = getSessionId();
   const saved = await pendingPanic(owner).catch(() => null);
   if (saved) return { queued: true };
+  // Location is required. Permission is checked here too, in case it was turned off during the countdown.
+  // Without a fix yet, the alert still goes and live tracking sends the position when it arrives.
+  const permission = await foregroundPermission().catch(() => null);
+  if (!permission?.granted) throw new Error("Turn on location to send an alert. In immediate danger, call 991.");
   const pos = await currentPosition(4000);
   const payload = {
     is_silent: silent, location_lat: pos?.latitude ?? null, location_lng: pos?.longitude ?? null,

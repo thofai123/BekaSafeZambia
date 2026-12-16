@@ -19,11 +19,11 @@ export default function Permissions() {
     </View>
   );
   return (
-    <Screen title="Let help find you" subtitle="One quick permission, so an alert can include where you are.">
+    <Screen title="Let help find you" subtitle="One permission, so every alert includes where you are.">
       <View style={{ marginTop: 12, marginBottom: 12 }}>
-        <Point Icon={MapPin} title="Include your location with HELP" body="Allow location while using BEKA so responders can find you. Each emergency contact gets a map link only if you chose “My location” for that contact." />
+        <Point Icon={MapPin} title="Your location goes with HELP" body="Allow location while using BEKA so responders can find you. Each emergency contact gets a map link only if you chose “My location” for that contact." />
         <Point Icon={MessageSquareText} title="During an alert, sharing continues" body="To share updates with the screen off during an active alert, allow background location in your phone’s BEKA settings. Tap I'm safe to stop tracking." />
-        <Point Icon={ShieldCheck} title="You stay in control" body="You can enable location later in BEKA Settings. If it's off, alerts still send, just without a location." />
+        <Point Icon={ShieldCheck} title="Needed for HELP" body="HELP only works with location on, so responders can always find you. If you skip this now, BEKA asks again when you press HELP." />
       </View>
       <Btn title="Allow location" onPress={allow} busy={busy} />
       <Pressable disabled={busy} onPress={done} style={{ alignItems: "center", paddingVertical: 14 }}><Text style={{ color: C.muted, fontSize: 16, fontWeight: "600" }}>Not now</Text></Pressable>

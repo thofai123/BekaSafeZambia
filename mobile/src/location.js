@@ -1,4 +1,5 @@
-import { Linking } from "react-native";
+import { useEffect, useState } from "react";
+import { AppState, Linking } from "react-native";
 import * as Location from "expo-location";
 import * as TaskManager from "expo-task-manager";
 import * as SecureStore from "expo-secure-store";
@@ -52,6 +53,25 @@ export async function enableForeground() {
     return permission;
   }
   return Location.requestForegroundPermissionsAsync();
+}
+
+// HELP needs location. Asks for permission when it can, opens Settings when it can't,
+// and resolves true only once permission is granted.
+export async function requireLocation() {
+  try { return (await enableForeground()).granted === true; } catch { return false; }
+}
+
+// Location permission as the phone reports it, read again whenever the app comes back to the front
+// (the person may have just changed it in Settings). null until the first read.
+export function useLocationPermission() {
+  const [granted, setGranted] = useState(null);
+  useEffect(() => {
+    const read = () => foregroundPermission().then((p) => setGranted(p.granted === true)).catch(() => setGranted(false));
+    read();
+    const subscription = AppState.addEventListener("change", (state) => { if (state === "active") read(); });
+    return () => subscription.remove();
+  }, []);
+  return [granted, setGranted];
 }
 
 export async function currentPosition(timeoutMs = 5000) {

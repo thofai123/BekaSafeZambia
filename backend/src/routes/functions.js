@@ -65,6 +65,43 @@ router.post("/unregisterDevice", requireAuth, async (req, res, next) => {
   } catch (e) { next(e); }
 });
 
+const LOCATION_PENDING = "Location pending. It will be sent as soon as the phone finds it.";
+
+// On-call response units and the survivor's own emergency contacts.
+async function emergencyRecipients(email) {
+  const [units, contacts] = await Promise.all([
+    prisma.responseUnit.findMany({
+      where: { is_active: true, on_call_status: "available" }, select: { contact_phone: true },
+    }),
+    prisma.emergencyContact.findMany({ where: { created_by: email } }),
+  ]);
+  return { unitNumbers: new Set(units.map((u) => stripPlus(u.contact_phone)).filter(Boolean)), contacts };
+}
+
+// An alert sent before the phone had a GPS fix gets its first position from live tracking.
+// Responders, on-call units and contacts who may see the location are told once.
+async function sendFirstFix(email, caseId, lat, lng) {
+  const filled = await prisma.panicAlert.updateMany({
+    where: { linked_case_id: caseId, created_by: email, location_lat: null },
+    data: { location_lat: lat, location_lng: lng },
+  });
+  if (!filled.count) return false;
+  const c = await prisma.case.findUnique({ where: { id: caseId }, select: { id: true, case_id: true, department_id: true } });
+  if (!c) return false;
+  const mapsLink = buildMapsLink(lat, lng);
+  const { unitNumbers, contacts } = await emergencyRecipients(email);
+  await Promise.all([
+    alertStaff({
+      title: "PANIC ALERT — location found", body: `${c.case_id} — ${mapsLink}`,
+      type: "panic_alert", relatedCaseId: c.id, departmentId: c.department_id, urgent: true,
+    }),
+    ...[...unitNumbers].map((phone) => sendSms(phone, `BEKA ALERT [CRITICAL]\nCase: ${c.case_id}\nLocation found: ${mapsLink}`)),
+    ...contacts.filter((contact) => contact.notify_location).map((contact) => sendSms(contact.phone,
+      `EMERGENCY ALERT UPDATE: Location of the BEKA user who needs help: ${mapsLink}`)),
+  ]);
+  return true;
+}
+
 // POST /functions/triggerEmergency
 router.post("/triggerEmergency", requireAuth, async (req, res, next) => {
   try {
@@ -114,19 +151,15 @@ router.post("/triggerEmergency", requireAuth, async (req, res, next) => {
     }
 
     // Messages go out only after the data is safely saved.
-    const [units, contacts] = await Promise.all([
-      prisma.responseUnit.findMany({
-        where: { is_active: true, on_call_status: "available" }, select: { contact_phone: true },
-      }),
-      prisma.emergencyContact.findMany({ where: { created_by: req.user.email } }),
-    ]);
-    const unitNumbers = new Set(units.map((u) => stripPlus(u.contact_phone)).filter(Boolean));
-    const locationText = mapsLink || "Location unavailable";
+    const { unitNumbers, contacts } = await emergencyRecipients(req.user.email);
+    // Location is required, but a slow GPS fix never holds back an alert: the app keeps sharing
+    // its position and the first fix is sent on to everyone (see updateLiveLocation).
+    const locationText = mapsLink || LOCATION_PENDING;
     const unitMessage = `BEKA ALERT [CRITICAL]\nCase: ${newCase.case_id}\n${locationText}\nOpen app to respond immediately.`;
     const [staffResult, unitResults, smsResults] = await Promise.all([
       alertStaff({
         title: "PANIC ALERT",
-        body: `${newCase.case_id}${mapsLink ? " — " + mapsLink : " — no GPS fix"}`,
+        body: `${newCase.case_id}${mapsLink ? " — " + mapsLink : " — location pending"}`,
         type: "panic_alert", relatedCaseId: newCase.id, departmentId: newCase.department_id, urgent: true,
       }),
       Promise.all([...unitNumbers].map((phone) => sendSms(phone, unitMessage))),
@@ -315,13 +348,16 @@ router.post("/updateLiveLocation", requireAuth, async (req, res, next) => {
     if (lat === null) return res.status(400).json({ error: "Valid coordinates required" });
     await prisma.user.update({ where: { id: req.user.id }, data: { location_lat: lat, location_lng: lng, location_updated_at: new Date() } });
     // Keep the open case in step so responders see the moving position.
+    let firstFix = false;
     if (b.case_id) {
-      await prisma.case.updateMany({
+      const moved = await prisma.case.updateMany({
         where: { id: String(b.case_id), OR: [{ created_by: req.user.email }, { reporter_email: req.user.email }], status: { notIn: ["resolved", "failed"] } },
         data: { location_lat: lat, location_lng: lng, location_captured_at: new Date().toISOString(), location_description: buildMapsLink(lat, lng) },
       });
+      if (moved.count) firstFix = await sendFirstFix(req.user.email, String(b.case_id), lat, lng)
+        .catch((e) => { console.error("[panic] first fix notice failed", e?.message); return true; });
     }
-    res.json({ success: true });
+    res.json({ success: true, first_fix: firstFix });
   } catch (e) { next(e); }
 });
 

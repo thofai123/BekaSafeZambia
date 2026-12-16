@@ -1,5 +1,5 @@
 import React, { useContext, useEffect, useRef, useState } from "react";
-import { View, Pressable, Animated, Easing, Switch, Alert, ActivityIndicator, AccessibilityInfo, ScrollView } from "react-native";
+import { View, Pressable, Animated, Easing, Switch, Alert, ActivityIndicator, AccessibilityInfo, ScrollView, Linking } from "react-native";
 import * as Haptics from "expo-haptics";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useRouter } from "expo-router";
@@ -7,7 +7,7 @@ import { useAudioRecorder, RecordingPresets, AudioModule, setAudioModeAsync } fr
 import Svg, { Defs, RadialGradient, Stop, Circle } from "react-native-svg";
 import { X, FileText, FolderOpen } from "lucide-react-native";
 import { api, entity } from "../../src/api";
-import { stopTracking, getActiveCase, onActiveCase } from "../../src/location";
+import { stopTracking, getActiveCase, onActiveCase, requireLocation, useLocationPermission } from "../../src/location";
 import { useAuth } from "../../src/auth";
 import { usePanicCountdown } from "../../src/usePanicCountdown";
 import { sendPanic, panicNotice } from "../../src/panic";
@@ -109,6 +109,8 @@ export default function Home() {
     if (!silent) Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
   });
   const [tracking, setTracking] = useState(null); // case id while live location is being shared
+  const [locationOn, setLocationOn] = useLocationPermission();
+  const askLocation = async () => setLocationOn(await requireLocation());
   const [recording, setRecording] = useState(false);
   const [pressing, setPressing] = useState(false);
   const progress = useRef(new Animated.Value(0)).current;
@@ -130,6 +132,8 @@ export default function Home() {
 
   const begin = () => {
     if (state === "sending") return;
+    // Location is required for an alert: pressing HELP without it asks for permission instead.
+    if (locationOn !== true) { askLocation(); return; }
     setPressing(true);
     if (!silent) Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
     Animated.timing(progress, { toValue: 1, duration: HOLD_MS, easing: Easing.linear, useNativeDriver: false }).start();
@@ -200,7 +204,7 @@ export default function Home() {
       <View style={{ flex: 1, alignItems: "center", justifyContent: "center", paddingHorizontal: 20 }}>
         <Animated.View style={[{ width: SIZE + 110, height: SIZE + 110, alignItems: "center", justifyContent: "center" }, enter.help]}>
           <Breathe />
-          <Pressable onPressIn={begin} onPressOut={cancel} disabled={state !== "idle" || countdown.seconds !== null} accessibilityRole="button" accessibilityLabel="Help. Press and hold for 3 seconds to send an alert."
+          <Pressable onPressIn={begin} onPressOut={cancel} disabled={state !== "idle" || countdown.seconds !== null} accessibilityRole="button" accessibilityLabel={locationOn === false ? "Help. Location is off. Press to turn it on." : "Help. Press and hold for 3 seconds to send an alert."}
             style={{ width: SIZE, height: SIZE, borderRadius: SIZE / 2, alignItems: "center", justifyContent: "center", overflow: "hidden", shadowColor: C.primary, shadowOpacity: C.scheme === "dark" ? 0.5 : 0.35, shadowRadius: pressing ? 26 : 20, shadowOffset: { width: 0, height: 8 }, elevation: 12, transform: [{ scale: pressing ? 0.96 : 1 }] }}>
             <Svg width={SIZE} height={SIZE} style={{ position: "absolute" }}>
               <Defs><RadialGradient id="btn" cx="38%" cy="32%" r="80%"><Stop offset="0" stopColor="#fb923c" /><Stop offset="1" stopColor={pressing ? "#c2410c" : "#ea580c"} /></RadialGradient></Defs>
@@ -217,6 +221,16 @@ export default function Home() {
 
       <Animated.View style={[{ paddingHorizontal: 20, paddingBottom: tab + 4 }, enter.bottom]}>
         {quietNotice ? <Text>{quietNotice}</Text> : null}
+        {locationOn === false ? (
+          <View style={{ backgroundColor: C.card, borderRadius: 16, padding: 14, marginBottom: 14 }}>
+            <Text style={{ fontSize: 16, fontWeight: "600" }}>Turn on location to use HELP</Text>
+            <Text style={{ color: C.muted, fontSize: 14, lineHeight: 20, marginTop: 2, marginBottom: 12 }}>An alert always includes where you are, so responders can find you. In immediate danger, call 991.</Text>
+            <View style={{ flexDirection: "row", gap: 10 }}>
+              <Btn title="Turn on location" onPress={askLocation} style={{ flex: 1, marginBottom: 0 }} />
+              <Btn title="Call 991" kind="soft" onPress={() => Linking.openURL("tel:991").catch(() => {})} style={{ flex: 1, marginBottom: 0 }} />
+            </View>
+          </View>
+        ) : null}
         {tracking ? (
           <View style={{ flexDirection: "row", alignItems: "center", backgroundColor: C.card, borderRadius: 16, paddingVertical: 10, paddingLeft: 16, paddingRight: 8, marginBottom: 14 }}>
             <View style={{ width: 9, height: 9, borderRadius: 5, backgroundColor: C.ok, marginRight: 10 }} />

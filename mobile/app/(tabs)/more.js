@@ -37,7 +37,7 @@ export default function SettingsScreen() {
   const split = (user?.full_name || "").split(" ");
   const [sheet, setSheet] = useState(null); // profile | privacy | lock | help | legal | delete
   const [f, setF] = useState({ first_name: user?.first_name || split[0] || "", last_name: user?.last_name || split.slice(1).join(" ") || "", phone: user?.phone || "", emergency_title: user?.emergency_title || "" });
-  const [prefs, setPrefs] = useState({ privacy_share_location: user?.privacy_share_location !== false, privacy_share_case: user?.privacy_share_case !== false, privacy_allow_followup: user?.privacy_allow_followup !== false, notify_in_app: user?.notify_in_app !== false, notify_sms: user?.notify_sms !== false, notify_push: user?.notify_push !== false });
+  const [prefs, setPrefs] = useState({ privacy_share_case: user?.privacy_share_case !== false, privacy_allow_followup: user?.privacy_allow_followup !== false, notify_in_app: user?.notify_in_app !== false, notify_sms: user?.notify_sms !== false, notify_push: user?.notify_push !== false });
   const [saving, setSaving] = useState(false); const [err, setErr] = useState("");
   const [pw, setPw] = useState(""); const [lockOn, setLockOn] = useState(false); const [newPin, setNewPin] = useState(""); const [audio, setAudio] = useState(false);
   const [location, setLocation] = useState(null);
@@ -125,7 +125,7 @@ export default function SettingsScreen() {
 
       <Sheet visible={sheet === "privacy"} onClose={close} title="Privacy and notifications">
         <SectionLabel>Sharing</SectionLabel>
-        <Toggle label="Share my location with responders" value={prefs.privacy_share_location} onChange={setPref("privacy_share_location")} />
+        <Text style={{ color: C.muted, fontSize: 14, lineHeight: 20, marginBottom: 12 }}>Your location is always shared with responders when you send an alert.</Text>
         <Toggle label="Share case details with the team" value={prefs.privacy_share_case} onChange={setPref("privacy_share_case")} />
         <Toggle label="Allow follow-up contact" value={prefs.privacy_allow_followup} onChange={setPref("privacy_allow_followup")} />
         <View style={{ height: 16 }} />

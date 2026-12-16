@@ -6,6 +6,7 @@ import { usePanicCountdown } from "./usePanicCountdown";
 import { useAuth } from "./auth";
 import { toast } from "./toast";
 import { sendPanic, panicNotice } from "./panic";
+import { requireLocation } from "./location";
 import { AuthShell, AuthH, AuthP, DInput, HeroBtn, Text, Err } from "./ui";
 import { B } from "./theme";
 
@@ -25,6 +26,12 @@ export default function LockScreen({ onUnlock }) {
     if (outcome.error) toast(feedback.text, { tone: feedback.tone });
   };
   const countdown = usePanicCountdown(help);
+  // An alert needs location, so permission is asked for before the countdown starts.
+  const start = async () => {
+    if (!(await requireLocation())) { setNotice("Turn on location to send an alert. In immediate danger, call 991."); return; }
+    setNotice("");
+    countdown.start();
+  };
   return (
     <AuthShell title="BEKA is locked" subtitle="Enter your PIN to continue" compact>
       <View style={{ alignItems: "center", marginBottom: 14 }}><View style={{ width: 64, height: 64, borderRadius: 32, backgroundColor: "rgba(232,75,29,0.15)", borderWidth: 2, borderColor: "rgba(232,75,29,0.35)", alignItems: "center", justifyContent: "center" }}><Lock size={28} color={B.accent} /></View></View>
@@ -36,7 +43,7 @@ export default function LockScreen({ onUnlock }) {
       {countdown.seconds !== null ? <>
         <Text style={{ color: "#fff", textAlign: "center", fontSize: 21 }}>Sending your emergency alert in {countdown.seconds}</Text>
         <HeroBtn title="CANCEL" onPress={() => { if (countdown.cancel()) setNotice("Cancelled. No alert was sent."); }} />
-      </> : <HeroBtn disabled={sending} title={sending ? "Sending alert..." : "I need help now"} onPress={countdown.start} busy={sending} icon={<AlertTriangle size={18} color="#fff" />} />}
+      </> : <HeroBtn disabled={sending} title={sending ? "Sending alert..." : "I need help now"} onPress={start} busy={sending} icon={<AlertTriangle size={18} color="#fff" />} />}
     </AuthShell>
   );
 }

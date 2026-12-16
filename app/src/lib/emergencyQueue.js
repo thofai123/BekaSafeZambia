@@ -120,6 +120,7 @@ export async function drainQueue() {
       });
       if (!result.data?.success || !result.data.case_id) continue;
       await removeFromQueue(event.id);
+      if (event.location_lat == null) followFirstFix(result.data.case_id);
       drained++;
     } catch {
       // Increment attempt counter; drop the event once it exceeds the cap so it
@@ -145,4 +146,22 @@ if (typeof window !== "undefined") {
   window.addEventListener("online", () => { drainQueue(); });
   // Drain shortly after load too
   setTimeout(() => { drainQueue(); }, 2000);
+}
+// Location is required, but an alert never waits for GPS. When an alert went out without a
+// fix, keep looking (up to 10 minutes) and send the first position to the case. The server
+// passes it on to responders, on-call units and contacts who may see the location.
+const following = new Set();
+export function followFirstFix(caseId) {
+  if (!caseId || following.has(caseId) || !navigator.geolocation) return;
+  following.add(caseId);
+  let watch = null;
+  const stop = () => { if (watch !== null) navigator.geolocation.clearWatch(watch); clearTimeout(limit); following.delete(caseId); };
+  const limit = setTimeout(stop, 10 * 60 * 1000);
+  watch = navigator.geolocation.watchPosition((pos) => {
+    stop();
+    apiClient.functions.invoke("updateLiveLocation", {
+      case_id: caseId, location_lat: pos.coords.latitude, location_lng: pos.coords.longitude,
+    }).catch(() => {});
+  }, (err) => { if (err.code === err.PERMISSION_DENIED) stop(); },
+  { enableHighAccuracy: true, maximumAge: 30000 });
 }
