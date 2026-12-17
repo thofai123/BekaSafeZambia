@@ -3,7 +3,7 @@ import { apiClient } from "@/api/client";
 import { UserService } from "@/services/UserService";
 import { EmergencyContactService } from "@/services/EmergencyContactService";
 import { Button } from "@/components/ui/button";
-import { Shield, Phone, ChevronRight, ChevronLeft, Check, KeyRound, UserRound, Eye, EyeOff, ArrowLeft, Loader2, Mail } from "lucide-react";
+import { Shield, Phone, ChevronRight, ChevronLeft, Check, UserRound, Eye, EyeOff, ArrowLeft, Loader2, Mail } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import GoogleIcon from "@/components/GoogleIcon";
 
@@ -213,8 +213,6 @@ export default function ProfileSetupGate({ user, children }) {
   const [emergencyName, setEmergencyName] = useState("");
   const [emergencyPhone, setEmergencyPhone] = useState("");
   const [emergencyTitle, setEmergencyTitle] = useState(user?.emergency_title || user?.data?.emergency_title || "I need help");
-  const [showCode, setShowCode] = useState(false);
-  const [code, setCode] = useState("");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
 
@@ -283,9 +281,6 @@ export default function ProfileSetupGate({ user, children }) {
         notify_location: true,
         user_id: user.id,
       });
-      if (code.trim()) {
-        try { await apiClient.functions.invoke("redeemAccessCode", { code: code.trim().toUpperCase() }); } catch {}
-      }
       complete();
     } catch (err) {
       setError(err?.message || "Could not save your profile. Please try again.");
@@ -356,10 +351,7 @@ export default function ProfileSetupGate({ user, children }) {
       input: (
         <div className="space-y-5">
           <input autoFocus value={emergencyTitle} maxLength={60} onChange={(e) => setEmergencyTitle(e.target.value)} onKeyDown={(e) => e.key === "Enter" && handleNext()} placeholder="I need help" {...commonInputProps} />
-          <button type="button" onClick={() => setShowCode(true)} className="mx-auto flex items-center gap-2 text-xs font-medium text-primary">
-            <KeyRound className="w-3.5 h-3.5" /> I have a staff or responder access code
-          </button>
-          {showCode && <input value={code} onChange={(e) => setCode(e.target.value.toUpperCase())} placeholder="ACCESS CODE" {...commonInputProps} style={{ ...inputStyle, height: "52px", fontSize: "18px", fontFamily: "var(--font-mono)", textTransform: "uppercase" }} />}
+          <p className="text-xs text-center text-muted-foreground">Joining as police or response staff? <a href="/console/register" className="font-medium text-primary">Register as staff</a> instead.</p>
         </div>
       ),
     },

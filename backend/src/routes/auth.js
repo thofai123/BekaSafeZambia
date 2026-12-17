@@ -36,9 +36,9 @@ const ip = (req) => req.ip || req.socket?.remoteAddress || "unknown";
 const STAFF_ROLES = ["super_admin", "admin", "responder"];
 // Common passwords that pass a length check but fall to the first guesses of an attacker.
 const COMMON = new Set(["password", "password1", "password123", "12345678", "123456789", "1234567890", "qwerty123", "iloveyou", "11111111", "00000000", "abcd1234", "zambia123", "lusaka123", "admin123", "welcome1", "letmein123", "changeme"]);
-const strongEnough = (p, role) =>
+export const strongEnough = (p, role) =>
   typeof p === "string" && p.length <= 128 && p.length >= (STAFF_ROLES.includes(role) ? 12 : 8) && !COMMON.has(p.toLowerCase());
-const passwordRule = (role) => (STAFF_ROLES.includes(role) ? "Staff passwords need at least 12 characters and must not be a common password" : "Password must be at least 8 characters and not a common password");
+export const passwordRule = (role) => (STAFF_ROLES.includes(role) ? "Staff passwords need at least 12 characters and must not be a common password" : "Password must be at least 8 characters and not a common password");
 
 // ---------------------------------------------------------------------------
 // Request validation
@@ -66,18 +66,30 @@ function parse(schema, req, res) {
 
 function publicUser(u) {
   if (!u) return null;
-  const { password_hash, google_id, token_version, deleted_at, suspended, ...rest } = u;
+  const { password_hash, google_id, token_version, deleted_at, suspended, staff_review_note, ...rest } = u;
   return { ...rest, permissions: permissionsFor(u) };
+}
+
+// Staff who registered with their phone can't use the account until the super admin approves it.
+// Returns the error body to send, or null when the account may sign in.
+export function staffNotApproved(user) {
+  switch (user?.staff_status) {
+    case "phone_unverified": return { message: "Verify your phone number to finish registering.", code: "phone_unverified" };
+    case "pending_approval": return { message: "Your registration is waiting for approval by the BEKA super admin. You'll get an SMS when it's approved.", code: "staff_pending" };
+    case "rejected": return { message: "Your registration was not approved. Contact BEKA if you think this is a mistake.", code: "staff_rejected" };
+    default: return null;
+  }
 }
 
 const deviceOf = (req, label) => ({ client: clientOf(req), userAgent: req.get("user-agent"), deviceLabel: label });
 
-async function startSession(req, res, status, user, extra = {}, label) {
+export async function startSession(req, res, status, user, extra = {}, label) {
   const tokens = await createSession(user, deviceOf(req, label));
   return sendSession(req, res, status, { ...publicUser(user), ...extra }, tokens);
 }
 
-async function issueEmailCode(email, createdBy, minutes) {
+// Codes are stored hashed, keyed by the account's email, one live code per purpose (createdBy).
+export async function issueEmailCode(email, createdBy, minutes) {
   const code = randomCode();
   await prisma.twoFactorCode.updateMany({ where: { user_email: email, consumed: false, created_by: createdBy }, data: { consumed: true } });
   await prisma.twoFactorCode.create({
@@ -133,6 +145,8 @@ router.post("/login", async (req, res, next) => {
       return res.status(401).json({ message: "Invalid email or password", code: "invalid_credentials" });
     }
     if (user.suspended) return res.status(403).json({ message: "This account has been suspended. Contact an administrator.", code: "account_suspended" });
+    const notApproved = staffNotApproved(user);
+    if (notApproved) return res.status(403).json(notApproved);
     clearFailures(keyEmail);
     await upgradeHash(user, b.password, check.needsRehash);
     // Administrators sign in with a second step: a code sent to their email.
@@ -154,6 +168,7 @@ router.post("/login-2fa", async (req, res, next) => {
     const user = await prisma.user.findUnique({ where: { email: b.email } });
     const passwordOk = await comparePassword(b.password, user?.password_hash);
     if (!user || user.deleted_at || user.suspended || !passwordOk) return res.status(401).json({ message: "Invalid sign-in", code: "invalid_credentials" });
+    if (staffNotApproved(user)) return res.status(403).json(staffNotApproved(user));
     const record = await prisma.twoFactorCode.findFirst({ where: { user_email: b.email, consumed: false, created_by: "admin-login" }, orderBy: { created_date: "desc" } });
     if (!record || new Date(record.expires_at) < new Date()) return res.status(400).json({ message: "Code expired. Sign in again." });
     const tried = await prisma.twoFactorCode.update({ where: { id: record.id }, data: { attempts: { increment: 1 } } });
@@ -377,7 +392,7 @@ router.post("/reset-password/request", async (req, res, next) => {
 // Checks a password-reset code without using it up. Every attempt is counted before the comparison
 // (so parallel guesses can't get around the limit); a correct code gets its attempt back, so
 // "check the code" and then "set the password" cost the person only failed tries.
-async function checkResetCode(email, token) {
+export async function checkResetCode(email, token) {
   const record = await prisma.twoFactorCode.findFirst({ where: { user_email: email, consumed: false, created_by: "password-reset" }, orderBy: { created_date: "desc" } });
   if (!record || new Date(record.expires_at) < new Date()) return { status: 400, message: "Invalid or expired token" };
   const tried = await prisma.twoFactorCode.update({ where: { id: record.id }, data: { attempts: { increment: 1 } } });

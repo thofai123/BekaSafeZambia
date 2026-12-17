@@ -18,9 +18,10 @@ const Account = lazy(() => import("./Account"));
 // Staff only. There is no terms screen, profile setup or emergency-contact step here:
 // staff sign in with the account their administrator made for them and go straight to work.
 export default function ConsoleApp() {
-  const { user, isAuthenticated, isLoadingAuth, navigateToLogin } = useAuth();
+  const { user, isAuthenticated, isLoadingAuth } = useAuth();
   useEffect(() => { document.documentElement.classList.add("console"); return () => document.documentElement.classList.remove("console"); }, []);
-  useEffect(() => { if (!isLoadingAuth && !isAuthenticated) navigateToLogin(); }, [isLoadingAuth, isAuthenticated, navigateToLogin]);
+  // Not signed in: the staff sign-in page (phone number, with a link to email sign-in).
+  if (!isLoadingAuth && !isAuthenticated) return <Navigate to="/console/login" replace />;
   if (isLoadingAuth || !user) return <div className="fixed inset-0 flex items-center justify-center"><Loading /></div>;
   if (!isStaff(user)) return <Navigate to="/beka/" replace />;
   return (

@@ -122,6 +122,25 @@ Sign-out on the phone ends **this device** (`/auth/logout` with the refresh toke
 | `POST /auth/verify-otp`, `/auth/resend-otp` | none | Email verification. Keeps the current session if already signed in |
 | `POST /auth/reset-password/request`, `/auth/reset-password` | none | Reset ends all sessions |
 
+### Staff who sign in with their phone number
+
+Staff register themselves at `/console/register`, but the account can't be used until a super admin approves it. Each staff member is identified by their own phone number (unique across accounts). Nobody shares a login.
+
+1. **Register** (`POST /auth/staff/register`): full name, phone, password (12+ characters), role wanted (responder or admin) and station. The account is created with role `user` (no permissions), `staff_status = phone_unverified`, and a placeholder email on the reserved domain `staff.beka.invalid` (nothing is ever sent to it). A code is sent by SMS.
+2. **Verify the phone** (`POST /auth/staff/verify-phone`): the status becomes `pending_approval`. The staff-approvals inbox (`STAFF_APPROVALS_EMAIL`, default bekaforall@gmail.com) gets an email and every super admin gets an in-app notification.
+3. **Super admin decides** in the console under People → Waiting for approval (`adminListStaffRequests`, `adminReviewStaffRequest`). Approving sets the role and department and makes the account `active`; declining makes it `rejected`. Each decision is in the audit log, sent to the person by SMS and copied to the staff-approvals inbox. Only registrations still waiting can be decided.
+4. **Sign in** at `/console/login` (`POST /auth/staff/login`, then `/auth/staff/login-code`): phone + password, then a 6-digit code sent by SMS to that phone. Same sessions, limits and lockouts as email sign-in.
+
+| Method and path | Auth | Notes |
+|---|---|---|
+| `POST /auth/staff/register` | none | 5 per hour per IP. A number whose code was never entered can register again; any other registered number gets 409 |
+| `POST /auth/staff/verify-phone`, `/auth/staff/resend-code` | none | 5 tries per code; at most 3 codes to a number per 10 minutes |
+| `POST /auth/staff/login`, `/auth/staff/login-code` | none | 403 with `code` `phone_unverified`, `staff_pending`, `staff_rejected`, `account_suspended` or `not_staff` before any code is sent |
+| `POST /auth/staff/reset-password/request`, `/auth/staff/reset-password` | none | Code by SMS; the reset ends all sessions |
+| `POST /auth/staff/link-phone/request`, `/auth/staff/link-phone/verify` | access token (staff) | Staff who sign in by email add a verified phone (Account page) |
+
+Registrations that aren't approved can't sign in through `/auth/login` either. Access codes are retired (`redeemAccessCode` and `adminCreateAccessCode` answer 410). Suspending or restoring a staff member is also copied to the staff-approvals inbox. Without SMS credentials outside production, codes are printed to the server log so the flow can be tried locally; production never logs codes.
+
 Protected routes answer **401** with `code` (`token_expired`, `invalid_token`, `session_ended`, `unauthenticated`) and `WWW-Authenticate: Bearer error="invalid_token"`; **403** with `code` for permission, CSRF (`csrf_failed`) and origin (`origin_not_allowed`) failures.
 
 ## Settings

@@ -185,6 +185,19 @@ enum StaffRole {
   responder
 }
 
+// Where a staff member who registered with their phone number stands.
+//   phone_unverified : registered, SMS code not entered yet
+//   pending_approval : phone verified, waiting for the super admin
+//   active           : approved; can sign in
+//   rejected         : the super admin declined the registration
+// Staff created before phone registration existed have no value here and work as before.
+enum StaffStatus {
+  phone_unverified
+  pending_approval
+  active
+  rejected
+}
+
 enum WhatsAppStep {
   greeting
   incident_type
@@ -233,10 +246,21 @@ model User {
   consent_at             DateTime?
   deleted_at             DateTime?
 
+  // Staff phone registration (see routes/staffAuth.js). login_phone is the staff member's unique
+  // sign-in number, +2609XXXXXXXX or +2607XXXXXXXX.
+  login_phone            String?  @unique
+  staff_status           StaffStatus?
+  requested_role         StaffRole?
+  requested_station      String?
+  staff_reviewed_by      String?
+  staff_reviewed_at      DateTime?
+  staff_review_note      String?
+
   created_date DateTime @default(now())
   updated_date DateTime @updatedAt
   created_by   String?
   @@index([department_id])
+  @@index([staff_status])
 }
 
 model AccessCode {

@@ -13,6 +13,21 @@ export function normalizeZambianPhone(phoneNumber) {
   return phone;
 }
 
+// Zambian mobile number in any usual form ("0971234567", "971 234 567", "+260-97-1234567",
+// "260971234567") as +2609XXXXXXXX or +2607XXXXXXXX. Returns null for anything else.
+export function toZambianMobile(input) {
+  const s = String(input ?? "").replace(/[\s\-().]/g, "");
+  const m = s.match(/^(?:\+?260|0)?([79]\d{8})$/);
+  return m ? `+260${m[1]}` : null;
+}
+
+// "+260971234567" → "+260 97 ••• 4567", for messages that confirm where a code went. The spaces
+// are non-breaking so the number never wraps onto two lines.
+export function maskPhone(phone) {
+  const p = String(phone || "");
+  return p.length >= 13 ? [p.slice(0, 4), p.slice(4, 6), "•••", p.slice(-4)].join("\u00a0") : "your phone";
+}
+
 export function stripPlus(phone) {
   return String(phone || "").replace(/\s+/g, "").replace(/^\+/, "");
 }

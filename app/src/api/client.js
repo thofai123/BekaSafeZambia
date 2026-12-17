@@ -209,6 +209,23 @@ const auth = {
     return res;
   },
 
+  /** Staff who sign in with their phone number (backend routes/staffAuth.js). */
+  staff: {
+    register: (data) => request("POST", "/auth/staff/register", { body: data }),
+    verifyPhone: (phone, code) => request("POST", "/auth/staff/verify-phone", { body: { phone, code } }),
+    resendCode: (phone) => request("POST", "/auth/staff/resend-code", { body: { phone } }),
+    login: (phone, password) => request("POST", "/auth/staff/login", { body: { phone, password } }),
+    loginCode: async (phone, password, code) => {
+      const res = await request("POST", "/auth/staff/login-code", { body: { phone, password, code } });
+      rememberSession(res);
+      return res;
+    },
+    requestReset: (phone) => request("POST", "/auth/staff/reset-password/request", { body: { phone } }),
+    resetPassword: (phone, code, newPassword) => request("POST", "/auth/staff/reset-password", { body: { phone, code, new_password: newPassword } }),
+    linkPhone: (phone) => request("POST", "/auth/staff/link-phone/request", { body: { phone } }),
+    confirmLinkPhone: (phone, code) => request("POST", "/auth/staff/link-phone/verify", { body: { phone, code } }),
+  },
+
   /** Signed-in devices of this account, and signing one out. */
   sessions: () => request("GET", "/auth/sessions"),
   endSession: (id) => request("DELETE", `/auth/sessions/${encodeURIComponent(id)}`),

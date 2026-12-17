@@ -6,6 +6,7 @@ import { attachUser, rejectInvalidCredentials } from "./auth.js";
 import { originGuard, csrfGuard } from "./lib/authTransport.js";
 import { requestContext, asSystem } from "./db.js";
 import authRoutes from "./routes/auth.js";
+import staffAuthRoutes from "./routes/staffAuth.js";
 import entityRoutes from "./routes/entities.js";
 import functionRoutes from "./routes/functions.js";
 import integrationRoutes, { serveUpload } from "./routes/integrations.js";
@@ -69,6 +70,7 @@ export function buildApp() {
 
   // Sign-in, sign-up, codes and password resets run before anyone is signed in and manage
   // codes for an email address, so they are trusted server logic.
+  app.use("/auth/staff", (req, res, next) => asSystem(next), staffAuthRoutes);
   app.use("/auth", (req, res, next) => asSystem(next), authRoutes);
   // Expired or invalid credentials get 401 (so clients refresh) instead of being treated as anonymous.
   app.use("/entities", rejectInvalidCredentials, entityRoutes);

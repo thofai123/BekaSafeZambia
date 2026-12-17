@@ -27,7 +27,13 @@ function getTransporter() {
   return transporter;
 }
 
+// Staff who registered with a phone number get a placeholder address on this reserved domain
+// (".invalid" can never receive mail). Nothing is ever sent to it.
+export const PLACEHOLDER_EMAIL_DOMAIN = "staff.beka.invalid";
+export const isPlaceholderEmail = (email) => String(email || "").toLowerCase().endsWith(`@${PLACEHOLDER_EMAIL_DOMAIN}`);
+
 export async function sendEmail({ to, subject, html, text }) {
+  if (isPlaceholderEmail(to)) return { ok: false, skipped: true, error: "This account has no email address. It signs in with a phone number." };
   const t = getTransporter();
   if (t.configurationError) {
     console.error(`[email] ${t.configurationError}`);
@@ -167,3 +173,23 @@ export function codeEmail(kind, code, extra) {
 export const otpEmailHtml = (code) => codeEmail("verify", code).html;
 export const passwordResetEmailHtml = (code) => codeEmail("reset", code).html;
 export const staffSetupEmailHtml = (code) => codeEmail("staffSetup", code).html;
+
+// A plain notice (no code): a title, a sentence, a list of details and an optional button.
+// Used for messages to the BEKA staff-approvals inbox.
+export function noticeEmail({ subject, title, intro, rows = [], button }) {
+  const tr = rows.map(([k, v]) => `<tr><td style="padding:6px 16px 6px 0;font-family:${FONT};font-size:14px;color:${MUTED};white-space:nowrap;vertical-align:top;">${esc(k)}</td><td style="padding:6px 0;font-family:${FONT};font-size:14px;color:${INK};">${esc(v ?? "—")}</td></tr>`).join("");
+  const html = `<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(subject)}</title></head>
+<body style="margin:0;padding:0;background:#F6F3F1;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#F6F3F1;"><tr><td align="center" style="padding:32px 12px;">
+  <table role="presentation" width="600" cellpadding="0" cellspacing="0" style="max-width:600px;width:100%;background:#FFFFFF;border:1px solid ${LINE};border-radius:16px;">
+    <tr><td style="padding:32px 40px 0 40px;"><img src="${esc(LOGO)}" width="40" height="40" alt="BEKA" style="display:block;border:0;border-radius:10px;"></td></tr>
+    <tr><td style="padding:20px 40px 0 40px;font-family:${FONT};font-size:22px;line-height:1.3;font-weight:700;color:${INK};">${esc(title)}</td></tr>
+    <tr><td style="padding:12px 40px 0 40px;font-family:${FONT};font-size:15px;line-height:1.55;color:${INK};">${esc(intro)}</td></tr>
+    ${tr ? `<tr><td style="padding:16px 40px 0 40px;"><table role="presentation" cellpadding="0" cellspacing="0">${tr}</table></td></tr>` : ""}
+    ${button ? `<tr><td style="padding:24px 40px 0 40px;"><table role="presentation" cellpadding="0" cellspacing="0"><tr><td style="background:${BRAND};border-radius:10px;"><a href="${esc(button.url)}" style="display:inline-block;padding:14px 26px;font-family:${FONT};font-size:16px;font-weight:700;color:#FFFFFF;text-decoration:none;border-radius:10px;">${esc(button.label)}</a></td></tr></table></td></tr>` : ""}
+    <tr><td style="padding:28px 40px 32px 40px;font-family:${FONT};font-size:12px;line-height:1.5;color:${MUTED};">Sent to the BEKA staff-approvals inbox. ${esc(SITE)}</td></tr>
+  </table>
+</td></tr></table></body></html>`;
+  const text = `BEKA\n\n${title}\n\n${intro}\n\n${rows.map(([k, v]) => `${k}: ${v ?? "—"}`).join("\n")}\n${button ? `\n${button.label}: ${button.url}\n` : ""}\n--\nSent to the BEKA staff-approvals inbox. ${SITE}\n`;
+  return { subject, html, text };
+}

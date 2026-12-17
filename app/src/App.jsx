@@ -14,6 +14,7 @@ import TermsGate from '@/components/TermsGate';
 import ProfileSetupGate from '@/components/ProfileSetupGate';
 import AdminRedirect from '@/components/AdminRedirect';
 import ConsoleApp from '@/console/ConsoleApp';
+import { StaffLogin, StaffRegister, StaffForgotPassword } from '@/console/StaffAuth';
 import { isStaff } from '@/console/lib';
 import { applyTheme, getThemeMode } from '@/lib/theme';
 import PageTransition from '@/components/PageTransition';
@@ -174,6 +175,9 @@ function App() {
             <Routes>
               <Route path="/" element={<Navigate to="/beka/" replace />} />
               <Route path="/admin" element={<Navigate to="/console" replace />} />
+              <Route path="/console/login" element={<StaffLogin />} />
+              <Route path="/console/register" element={<StaffRegister />} />
+              <Route path="/console/forgot-password" element={<StaffForgotPassword />} />
               <Route path="/console/*" element={<ConsoleApp />} />
               <Route path="/beka/*" element={<AuthenticatedApp />} />
             </Routes>

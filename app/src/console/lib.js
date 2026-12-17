@@ -4,6 +4,9 @@ export const STAFF = ["super_admin", "admin", "responder"];
 export const isStaff = (u) => !!u && STAFF.includes(u.role);
 export const isAdminRole = (u) => !!u && (u.role === "admin" || u.role === "super_admin");
 export const isSuperRole = (u) => !!u && u.role === "super_admin";
+// Staff who registered with a phone number have a placeholder email that can't receive mail.
+export const hasRealEmail = (u) => !!u?.email && !/@staff\.beka\.invalid$/i.test(u.email);
+export const contactLine = (u) => [hasRealEmail(u) ? u.email : null, u?.login_phone].filter(Boolean).join(" · ") || "—";
 export const roleLabel = (r) => ({ super_admin: "Super admin", admin: "Administrator", responder: "Responder" }[r] || "Survivor");
 
 export const fn = (name, body) => apiClient.functions.invoke(name, body).then((r) => r.data);

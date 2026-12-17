@@ -14,7 +14,8 @@ import { isSuper, canManageRole, canManageUser, caseInScope, caseDeptWhere, rout
 import crypto from "node:crypto";
 import { hashPassword } from "../auth.js";
 import { revokeAllSessions } from "../lib/sessions.js";
-import { sendEmail, codeEmail } from "../lib/email.js";
+import { sendEmail, codeEmail, isPlaceholderEmail } from "../lib/email.js";
+import { tellApprovalsInbox, smsDecision } from "../lib/staffNotices.js";
 import { ownedUploadUrl } from "./integrations.js";
 
 const clip = (v, n) => (v === null || v === undefined || v === "" ? null : String(v).slice(0, n));
@@ -234,29 +235,10 @@ router.post("/verifyOTP", requireAuth, async (req, res) => {
   } catch (e) { res.status(400).json({ error: e.message }); }
 });
 
-// Access codes can only grant "responder", work once, and are logged. Admins are created by admins.
-router.post("/redeemAccessCode", requireAuth, async (req, res, next) => {
-  try {
-    if (!rateLimit(`redeem:${req.user.email}`, 5, 60 * 60 * 1000).ok || !rateLimit(`redeemip:${req.ip}`, 20, 60 * 60 * 1000).ok) {
-      return res.status(429).json({ error: "Too many attempts. Please try again later." });
-    }
-    const code = String(req.body?.code || "").trim().toUpperCase();
-    const access = await prisma.accessCode.findFirst({ where: { code, is_active: true } });
-    const expired = access?.expires_at && access.expires_at < new Date();
-    if (!access || expired || access.uses >= access.max_uses || access.role !== "responder") {
-      await audit(req, "redeem_failed", "AccessCode", code.slice(0, 4) + "…");
-      return res.status(400).json({ error: "Invalid or inactive code" });
-    }
-    await prisma.$transaction(async (tx) => {
-      await tx.accessCode.update({ where: { id: access.id }, data: { uses: { increment: 1 }, is_active: access.uses + 1 < access.max_uses } });
-      await tx.user.update({ where: { id: req.user.id }, data: { role: "responder", token_version: { increment: 1 } } });
-    });
-    // The new role needs staff session limits: sign in again (the app already asks for this).
-    await revokeAllSessions(req.user.id, "role_changed");
-    await audit(req, "redeem_access_code", "User", req.user.id, { new_value: { role: "responder", code_label: access.label } });
-    res.json({ success: true, role: "responder", relogin: true });
-  } catch (e) { next(e); }
-});
+// Access codes are retired: staff now register with their phone number at /console/register and
+// a super admin approves them (routes/staffAuth.js). Codes already handed out no longer work.
+const ACCESS_CODES_RETIRED = "Access codes are no longer used. Staff register at /console/register with their phone number, and the BEKA super admin approves the account.";
+router.post("/redeemAccessCode", requireAuth, async (req, res) => res.status(410).json({ error: ACCESS_CODES_RETIRED }));
 
 router.post("/acknowledgeAlert", requireAuth, requireRole("super_admin", "admin", "responder"), async (req, res, next) => {
   try {
@@ -383,7 +365,7 @@ router.post("/testSMS", requireAuth, requireRole("super_admin", "admin"), async 
 // Administrator functions
 // ---------------------------------------------------------------------------
 
-const STAFF_FIELDS = { id: true, email: true, full_name: true, phone: true, role: true, department_id: true, suspended: true, is_available: true, created_date: true };
+const STAFF_FIELDS = { id: true, email: true, full_name: true, phone: true, login_phone: true, staff_status: true, requested_station: true, role: true, department_id: true, suspended: true, is_available: true, created_date: true };
 const STAFF_ROLES_LIST = ["responder", "admin", "super_admin"];
 
 async function issueSetupCode(tx, email) {
@@ -487,10 +469,11 @@ router.post("/adminSetSuspended", requireAuth, requireRole("super_admin", "admin
         }
       }
       await audit(req, suspended ? "suspend_user" : "unsuspend_user", "User", target.id, { new_value: { released_cases: n } }, tx);
-      return { n, id: target.id };
-    }).then(async ({ n, id }) => {
+      return { n, target };
+    }).then(async ({ n, target }) => {
       // A suspended person is signed out of every device at once.
-      if (suspended) await revokeAllSessions(id, "account_suspended");
+      if (suspended) await revokeAllSessions(target.id, "account_suspended");
+      if (target.suspended !== suspended) await tellApprovalsInbox(suspended ? "suspended" : "restored", target, { by: req.user.full_name || req.user.email });
       return n;
     });
     res.json({ success: true, released_cases: released });
@@ -503,12 +486,62 @@ router.post("/adminResendInvite", requireAuth, requireRole("super_admin", "admin
     const { email, code } = await asSystem(() => prisma.$transaction(async (tx) => {
       const target = await tx.user.findUnique({ where: { id: String(req.body?.user_id || "") } });
       if (!target || !canManageUser(req.user, target)) throw fail(403, "You can't change this account");
+      if (isPlaceholderEmail(target.email)) throw fail(400, "This person signs in with their phone number. If they forgot their password, they can reset it from the staff sign-in page.");
       const c = await issueSetupCode(tx, target.email);
       await audit(req, "resend_staff_invite", "User", target.id, {}, tx);
       return { email: target.email, code: c };
     }));
     const mail = await emailSetupCode(email, code);
     res.json({ success: true, invite_sent: mail.ok });
+  } catch (e) { send(res, next, e); }
+});
+
+// Staff who registered with their phone number and are waiting for a super admin.
+router.post("/adminListStaffRequests", requireAuth, requireRole("super_admin"), async (req, res, next) => {
+  try {
+    const rows = await prisma.user.findMany({
+      where: { staff_status: "pending_approval", deleted_at: null },
+      select: { id: true, full_name: true, login_phone: true, requested_role: true, requested_station: true, created_date: true, updated_date: true },
+      orderBy: { created_date: "asc" }, take: 200,
+    });
+    res.json({ requests: rows });
+  } catch (e) { next(e); }
+});
+
+// Approve (with the role and department the person will have) or decline a registration.
+// Only registrations still waiting can be decided, so two super admins can't both decide one.
+router.post("/adminReviewStaffRequest", requireAuth, requireRole("super_admin"), async (req, res, next) => {
+  try {
+    const approve = req.body?.decision === "approve";
+    if (!approve && req.body?.decision !== "reject") throw fail(400, "Choose approve or reject");
+    const role = req.body?.role === "admin" ? "admin" : "responder";
+    const note = typeof req.body?.note === "string" ? req.body.note.trim().slice(0, 300) || null : null;
+    const departmentId = approve ? String(req.body?.department_id || "") : "";
+    if (approve && !canManageRole(req.user, role)) throw fail(403, "You can't give that role");
+    if (approve && !departmentId) throw fail(400, "Choose the department this person will work in");
+
+    const { target, department } = await prisma.$transaction(async (tx) => {
+      const target = await tx.user.findUnique({ where: { id: String(req.body?.user_id || "") } });
+      if (!target || target.deleted_at) throw fail(404, "Registration not found");
+      const department = approve ? await tx.department.findFirst({ where: { id: departmentId, is_active: true } }) : null;
+      if (approve && !department) throw fail(400, "That department doesn't exist or is switched off");
+      const reviewed = { staff_reviewed_by: req.user.email, staff_reviewed_at: new Date(), staff_review_note: note };
+      const data = approve
+        ? { ...reviewed, staff_status: "active", role, department_id: departmentId, token_version: { increment: 1 } }
+        : { ...reviewed, staff_status: "rejected" };
+      const changed = await tx.user.updateMany({ where: { id: target.id, staff_status: "pending_approval" }, data });
+      if (!changed.count) throw fail(409, "This registration has already been decided, or it isn't waiting for approval.");
+      await audit(req, approve ? "approve_staff" : "reject_staff", "User", target.id, {
+        previous_value: { staff_status: target.staff_status, role: target.role },
+        new_value: approve ? { staff_status: "active", role, department_id: departmentId, station: target.requested_station } : { staff_status: "rejected", note },
+      }, tx);
+      return { target: { ...target, role: approve ? role : target.role }, department };
+    });
+    // A declined registration can't have a session, but make sure nothing survives.
+    if (!approve) await revokeAllSessions(target.id, "staff_rejected");
+    const sms = await smsDecision(target.login_phone, approve);
+    await tellApprovalsInbox(approve ? "approved" : "rejected", target, { by: req.user.full_name || req.user.email, department: department?.name, note });
+    res.json({ success: true, status: approve ? "active" : "rejected", sms_sent: !!sms?.ok });
   } catch (e) { send(res, next, e); }
 });
 
@@ -568,19 +601,8 @@ router.post("/adminTransferCase", requireAuth, requireRole("super_admin", "admin
   } catch (e) { send(res, next, e); }
 });
 
-// Returns the new code ONCE. Only responder codes can exist; they work a limited number of times.
-router.post("/adminCreateAccessCode", requireAuth, requireRole("super_admin", "admin"), async (req, res, next) => {
-  try {
-    const maxUses = Math.min(Math.max(parseInt(req.body?.max_uses, 10) || 1, 1), 25);
-    const days = Math.min(Math.max(parseInt(req.body?.days, 10) || 7, 1), 60);
-    const code = `RSP-${crypto.randomBytes(5).toString("hex").toUpperCase()}`;
-    const row = await prisma.accessCode.create({
-      data: { code, role: "responder", label: String(req.body?.label || "Responder invite").slice(0, 80), max_uses: maxUses, expires_at: new Date(Date.now() + days * 864e5), created_by: req.user.email },
-    });
-    await audit(req, "create_access_code", "AccessCode", row.id, { new_value: { label: row.label, max_uses: maxUses, days } });
-    res.json({ success: true, code, expires_at: row.expires_at, max_uses: maxUses });
-  } catch (e) { next(e); }
-});
+// Retired with redeemAccessCode above.
+router.post("/adminCreateAccessCode", requireAuth, requireRole("super_admin", "admin"), async (req, res) => res.status(410).json({ error: ACCESS_CODES_RETIRED }));
 
 // ---------------------------------------------------------------------------
 // AI
