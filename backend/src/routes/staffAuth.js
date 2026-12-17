@@ -33,6 +33,7 @@ import { STAFF_ROLES } from "../lib/rbac.js";
 import { audit } from "../lib/audit.js";
 import { startSession, strongEnough, passwordRule, issueEmailCode, checkResetCode, staffNotApproved } from "./auth.js";
 import { smsCode, tellApprovalsInbox, notifySuperAdmins } from "../lib/staffNotices.js";
+import { recordFailedSignIn } from "../lib/activity.js";
 
 const router = express.Router();
 const ip = (req) => req.ip || req.socket?.remoteAddress || "unknown";
@@ -180,10 +181,14 @@ router.post("/login", async (req, res, next) => {
     if (!user || user.deleted_at || !check.ok) {
       recordFailure(keyPhone, 10 * MINUTE);
       recordFailure(keyIp, 10 * MINUTE);
+      if (user && !user.deleted_at) await recordFailedSignIn(req, user, "wrong_password", "phone + SMS code");
       return res.status(401).json({ message: "Wrong phone number or password", code: "invalid_credentials" });
     }
     const blocked = signInBlocked(user);
-    if (blocked) return res.status(blocked.status).json(blocked.body);
+    if (blocked) {
+      if (user.suspended) await recordFailedSignIn(req, user, "account_suspended", "phone + SMS code");
+      return res.status(blocked.status).json(blocked.body);
+    }
     clearFailures(keyPhone);
     if (check.needsRehash) await prisma.user.update({ where: { id: user.id }, data: { password_hash: await hashPassword(b.password) } }).catch(() => {});
     if (!smsAllowed(b.phone)) return tooMany(res, "Too many codes were sent to this number. Wait 10 minutes and try again.");
@@ -199,12 +204,18 @@ router.post("/login-code", async (req, res, next) => {
     const b = parse(schemas.loginCode, req, res); if (!b) return;
     const user = await prisma.user.findUnique({ where: { login_phone: b.phone } });
     const passwordOk = await comparePassword(b.password, user?.password_hash);
-    if (!user || user.deleted_at || !passwordOk) return res.status(401).json({ message: "Invalid sign-in", code: "invalid_credentials" });
+    if (!user || user.deleted_at || !passwordOk) {
+      if (user && !user.deleted_at) await recordFailedSignIn(req, user, "wrong_password", "phone + SMS code");
+      return res.status(401).json({ message: "Invalid sign-in", code: "invalid_credentials" });
+    }
     const blocked = signInBlocked(user);
     if (blocked) return res.status(blocked.status).json(blocked.body);
     const wrong = await useCode(user.email, "staff-login", b.code);
-    if (wrong) return res.status(wrong.status).json({ message: wrong.message, code: wrong.code });
-    return startSession(req, res, 200, user, {}, b.device_label);
+    if (wrong) {
+      if (wrong.code === "invalid_code" || wrong.code === "too_many_attempts") await recordFailedSignIn(req, user, "wrong_code", "phone + SMS code");
+      return res.status(wrong.status).json({ message: wrong.message, code: wrong.code });
+    }
+    return startSession(req, res, 200, user, {}, b.device_label, "phone + SMS code");
   } catch (e) { next(e); }
 });
 

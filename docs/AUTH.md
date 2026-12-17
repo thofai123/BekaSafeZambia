@@ -139,6 +139,12 @@ Staff register themselves at `/console/register`, but the account can't be used 
 | `POST /auth/staff/reset-password/request`, `/auth/staff/reset-password` | none | Code by SMS; the reset ends all sessions |
 | `POST /auth/staff/link-phone/request`, `/auth/staff/link-phone/verify` | access token (staff) | Staff who sign in by email add a verified phone (Account page) |
 
+### Staff activity
+
+Every staff sign-in (with how: password, password + emailed code, phone + SMS code), failed sign-in attempt on a staff account (wrong password, wrong code, suspended), sign-out and change of duty status (the console's On duty switch, stored as `is_available`) is written to the audit log by `lib/activity.js`. Survivors are not recorded, and attempts on unknown emails or numbers are not logged. Recording never blocks a sign-in.
+
+Administrators read it in the console under Staff activity (`adminStaffActivity`, `adminStaffActivityLog` in `routes/activity.js`): who is online (used in the last 20 minutes), signed in, or signed out; last seen; on or off duty and since when; sign-ins and failed attempts in the period; and per person, their log and the devices they are signed in on. A super admin sees all staff and the IP address of each sign-in; a department admin sees the administrators and responders of their own department, without IP addresses; responders see nothing. Tests: `backend/test/activity.test.js` (`npm run test:activity`).
+
 Registrations that aren't approved can't sign in through `/auth/login` either. Access codes are retired (`redeemAccessCode` and `adminCreateAccessCode` answer 410). Suspending or restoring a staff member is also copied to the staff-approvals inbox. Without SMS credentials outside production, codes are printed to the server log so the flow can be tried locally; production never logs codes.
 
 Protected routes answer **401** with `code` (`token_expired`, `invalid_token`, `session_ended`, `unauthenticated`) and `WWW-Authenticate: Bearer error="invalid_token"`; **403** with `code` for permission, CSRF (`csrf_failed`) and origin (`origin_not_allowed`) failures.

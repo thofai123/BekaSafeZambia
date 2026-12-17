@@ -14,6 +14,7 @@ const Departments = lazy(() => import("./Departments"));
 const Audit = lazy(() => import("./Audit"));
 const Resources = lazy(() => import("./Resources"));
 const Account = lazy(() => import("./Account"));
+const Activity = lazy(() => import("./Activity"));
 
 // Staff only. There is no terms screen, profile setup or emergency-contact step here:
 // staff sign in with the account their administrator made for them and go straight to work.
@@ -35,6 +36,7 @@ export default function ConsoleApp() {
           <Route path="account" element={<Account />} />
           <Route path="people" element={isAdminRole(user) ? <People /> : <Navigate to="/console" replace />} />
           <Route path="resources" element={isAdminRole(user) ? <Resources /> : <Navigate to="/console" replace />} />
+          <Route path="activity" element={isAdminRole(user) ? <Activity /> : <Navigate to="/console" replace />} />
           <Route path="departments" element={isSuperRole(user) ? <Departments /> : <Navigate to="/console" replace />} />
           <Route path="audit" element={isSuperRole(user) ? <Audit /> : <Navigate to="/console" replace />} />
           <Route path="*" element={<Navigate to="/console" replace />} />

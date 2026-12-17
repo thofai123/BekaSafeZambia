@@ -27,6 +27,7 @@ import { clientOf, sendSession, clearSessionCookies, refreshCookie, csrfMatches 
 import { sendEmail, codeEmail } from "../lib/email.js";
 import { randomCode, rateLimit, isLocked, recordFailure, clearFailures } from "../lib/security.js";
 import { UPLOAD_DIR } from "./integrations.js";
+import { describeAgent, recordSignIn, recordFailedSignIn, recordSignOut, recordDuty } from "../lib/activity.js";
 
 const router = express.Router();
 const CONSENT_VERSION = process.env.CONSENT_VERSION || "2026-11";
@@ -83,8 +84,11 @@ export function staffNotApproved(user) {
 
 const deviceOf = (req, label) => ({ client: clientOf(req), userAgent: req.get("user-agent"), deviceLabel: label });
 
-export async function startSession(req, res, status, user, extra = {}, label) {
+// method: how the person proved who they are, kept in the staff activity log ("password",
+// "password + emailed code", "phone + SMS code"…). Only staff sign-ins are recorded.
+export async function startSession(req, res, status, user, extra = {}, label, method) {
   const tokens = await createSession(user, deviceOf(req, label));
+  if (method) await recordSignIn(req, user, method);
   return sendSession(req, res, status, { ...publicUser(user), ...extra }, tokens);
 }
 
@@ -142,9 +146,13 @@ router.post("/login", async (req, res, next) => {
     if (!user || user.deleted_at || !check.ok) {
       recordFailure(keyEmail, 10 * 60 * 1000);
       recordFailure(keyIp, 10 * 60 * 1000);
+      if (user && !user.deleted_at) await recordFailedSignIn(req, user, "wrong_password", "password");
       return res.status(401).json({ message: "Invalid email or password", code: "invalid_credentials" });
     }
-    if (user.suspended) return res.status(403).json({ message: "This account has been suspended. Contact an administrator.", code: "account_suspended" });
+    if (user.suspended) {
+      await recordFailedSignIn(req, user, "account_suspended", "password");
+      return res.status(403).json({ message: "This account has been suspended. Contact an administrator.", code: "account_suspended" });
+    }
     const notApproved = staffNotApproved(user);
     if (notApproved) return res.status(403).json(notApproved);
     clearFailures(keyEmail);
@@ -156,7 +164,7 @@ router.post("/login", async (req, res, next) => {
       if (!r.ok) return res.status(503).json({ message: r.error || "We couldn't send the sign-in code. Please try again shortly." });
       return res.json({ mfa_required: true, email: b.email });
     }
-    return startSession(req, res, 200, user, {}, b.device_label);
+    return startSession(req, res, 200, user, {}, b.device_label, "password");
   } catch (e) { next(e); }
 });
 
@@ -173,9 +181,12 @@ router.post("/login-2fa", async (req, res, next) => {
     if (!record || new Date(record.expires_at) < new Date()) return res.status(400).json({ message: "Code expired. Sign in again." });
     const tried = await prisma.twoFactorCode.update({ where: { id: record.id }, data: { attempts: { increment: 1 } } });
     if (tried.attempts > 5) { await prisma.twoFactorCode.update({ where: { id: record.id }, data: { consumed: true } }); return res.status(429).json({ message: "Too many wrong codes. Sign in again." }); }
-    if (!(await comparePassword(b.code, record.code_hash))) return res.status(400).json({ message: "Invalid code" });
+    if (!(await comparePassword(b.code, record.code_hash))) {
+      await recordFailedSignIn(req, user, "wrong_code", "password + emailed code");
+      return res.status(400).json({ message: "Invalid code" });
+    }
     await prisma.twoFactorCode.update({ where: { id: record.id }, data: { consumed: true } });
-    return startSession(req, res, 200, user, {}, b.device_label);
+    return startSession(req, res, 200, user, {}, b.device_label, "password + emailed code");
   } catch (e) { next(e); }
 });
 
@@ -213,7 +224,11 @@ router.post("/logout", async (req, res, next) => {
       sessionId = await sessionOfRefreshToken(mobile ? req.body?.refresh_token : refreshCookie(req));
       if (sessionId && !mobile && !csrfMatches(req, sessionId)) return res.status(403).json({ message: "Security check failed. Reload the page and try again.", code: "csrf_failed" });
     }
-    if (sessionId) await revokeSession(sessionId, "logout");
+    if (sessionId) {
+      const session = await prisma.authSession.findUnique({ where: { id: sessionId }, select: { revoked_at: true, user: { select: { id: true, email: true, role: true } } } });
+      await revokeSession(sessionId, "logout");
+      if (session && !session.revoked_at) await recordSignOut(req, session.user);
+    }
     if (!mobile) clearSessionCookies(res);
     res.json({ success: true });
   } catch (e) { next(e); }
@@ -229,13 +244,6 @@ router.post("/logout-all", requireAuth, async (req, res, next) => {
     res.json({ success: true, sessions_ended: ended });
   } catch (e) { next(e); }
 });
-
-const describeAgent = (ua) => {
-  const s = String(ua || "");
-  const os = /Android/i.test(s) ? "Android" : /iPhone|iPad/i.test(s) ? "iPhone" : /Windows/i.test(s) ? "Windows" : /Mac OS/i.test(s) ? "Mac" : /Linux/i.test(s) ? "Linux" : null;
-  const app = /Edg\//.test(s) ? "Edge" : /Chrome\//.test(s) ? "Chrome" : /Firefox\//.test(s) ? "Firefox" : /Safari\//.test(s) ? "Safari" : /okhttp|Expo|BEKA/i.test(s) ? "BEKA app" : null;
-  return [app, os].filter(Boolean).join(" on ") || "Unknown device";
-};
 
 router.get("/sessions", requireAuth, async (req, res, next) => {
   try {
@@ -294,11 +302,12 @@ router.patch("/me", requireAuth, async (req, res, next) => {
       if (typeof body[k] !== "boolean") return res.status(400).json({ message: `${k} must be true or false` });
       data[k] = body[k];
     }
-    if ("phone" in data) {
-      const current = await prisma.user.findUnique({ where: { id: req.user.id }, select: { phone: true } });
-      if (data.phone !== current?.phone) data.phone_verified = false; // a new number must be verified again
-    }
+    const current = await prisma.user.findUnique({ where: { id: req.user.id }, select: { phone: true, is_available: true } });
+    if ("phone" in data && data.phone !== current?.phone) data.phone_verified = false; // a new number must be verified again
     const user = await prisma.user.update({ where: { id: req.user.id }, data });
+    // For staff, "available" is being on duty. Each change is kept so nobody is blamed for an
+    // alert that came in while they were off duty.
+    if ("is_available" in data && data.is_available !== current?.is_available) await recordDuty(req, user, data.is_available);
     res.json(publicUser(user));
   } catch (e) { next(e); }
 });
@@ -356,7 +365,7 @@ router.post("/verify-otp", async (req, res, next) => {
     const user = await prisma.user.update({ where: { email: b.email }, data: { email_verified: true } });
     // Already signed in as this person (the usual case after sign-up): keep that session.
     if (req.user?.id === user.id) return res.json(publicUser(user));
-    return startSession(req, res, 200, user, {}, b.device_label);
+    return startSession(req, res, 200, user, {}, b.device_label, "emailed code");
   } catch (e) { next(e); }
 });
 

@@ -1,8 +1,11 @@
 import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
-import { LayoutDashboard, Siren, FolderOpen, Users, Building2, ScrollText, LifeBuoy, ShieldCheck, LogOut, Sun, Moon, Monitor, ChevronsUpDown } from "lucide-react";
+import { LayoutDashboard, Siren, FolderOpen, Users, Building2, ScrollText, LifeBuoy, ShieldCheck, LogOut, Sun, Moon, Monitor, ChevronsUpDown, Activity as ActivityIcon } from "lucide-react";
 import { Sidebar, SidebarContent, SidebarFooter, SidebarGroup, SidebarGroupLabel, SidebarHeader, SidebarInset, SidebarMenu, SidebarMenuButton, SidebarMenuItem, SidebarProvider, SidebarRail, SidebarTrigger } from "@/components/ui/sidebar";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Button } from "@/components/ui/button";
+import { Switch } from "@/components/ui/switch";
+import { useToast } from "@/components/ui/use-toast";
+import { apiClient } from "@/api/client";
 import { useQuery } from "@tanstack/react-query";
 import { useAuth } from "@/lib/AuthContext";
 import { getThemeMode, setThemeMode } from "@/lib/theme";
@@ -18,6 +21,7 @@ const NAV = [
   ] },
   { label: "Manage", show: isAdminRole, items: [
     { to: "/console/people", icon: Users, text: "People" },
+    { to: "/console/activity", icon: ActivityIcon, text: "Staff activity" },
     { to: "/console/resources", icon: LifeBuoy, text: "Resources" },
   ] },
   { label: "Platform", show: isSuperRole, items: [
@@ -25,6 +29,26 @@ const NAV = [
     { to: "/console/audit", icon: ScrollText, text: "Audit log" },
   ] },
 ];
+
+// On or off duty. Every change is recorded (Staff activity), so nobody is held responsible for an
+// alert that arrived while they were off duty.
+function DutySwitch({ user }) {
+  const [on, setOn] = useState(user?.is_available !== false);
+  const [busy, setBusy] = useState(false);
+  const { toast } = useToast();
+  const change = async (v) => {
+    setOn(v); setBusy(true);
+    try { await apiClient.auth.updateMe({ is_available: v }); toast({ title: v ? "You're on duty" : "You're off duty" }); }
+    catch { setOn(!v); toast({ title: "Couldn't change your duty status", description: "Check your connection and try again.", variant: "destructive" }); }
+    finally { setBusy(false); }
+  };
+  return (
+    <label className="flex items-center gap-2 text-sm mr-2 cursor-pointer select-none">
+      <Switch checked={on} onCheckedChange={change} disabled={busy} aria-label="On duty" />
+      <span className={on ? "font-medium" : "text-muted-foreground"}>{on ? "On duty" : "Off duty"}</span>
+    </label>
+  );
+}
 
 function ThemeMenu() {
   const [mode, setMode] = useState(getThemeMode());
@@ -118,7 +142,7 @@ export default function ConsoleLayout() {
           <SidebarTrigger aria-label="Collapse or expand the menu" />
           <div className="h-5 w-px bg-border" />
           <p className="text-sm font-medium">{titleFor(pathname)}</p>
-          <div className="ml-auto flex items-center gap-1"><ThemeMenu /></div>
+          <div className="ml-auto flex items-center gap-1"><DutySwitch user={user} /><ThemeMenu /></div>
         </header>
         <main className="mx-auto w-full max-w-7xl p-4 md:p-8"><Outlet /></main>
       </SidebarInset>
