@@ -1,4 +1,4 @@
-# BEKA — Safe4All
+# BekaSafeZambia
 
 ### Gender-Based Violence Reporting and Response Platform for Zambia
 
@@ -869,7 +869,7 @@ The default token lifetime is `7d`. Brevo SMTP defaults to `smtp-relay.brevo.com
 | Responder or department administrator | [Staff console](https://app.safe4all.online/console) | [Local console](http://localhost:5173/console) |
 | Super administrator | [Staff console](https://app.safe4all.online/console), using the platform account | [Local console](http://localhost:5173/console) |
 | Native user | Installed BEKA app, with the API address embedded at build time | Use the phone tunnel or a reachable test API. |
-| Public visitor | [Safe4All website](https://safe4all.online) | [Local public site](http://localhost:3000) |
+| Public visitor | [BekaSafeZambia website](https://safe4all.online) | [Local public site](http://localhost:3000) |
 
 ---
 
@@ -890,6 +890,6 @@ The following are release checks and deferred work visible in this revision. Rec
 
 ## Author
 
-BEKA · Safe4All lists the **Zambian Cybersecurity Initiative Foundation (ZCSIF)** as its operator. The repository commit history records individual contributions.
+BEKA · BekaSafeZambia lists the **Zambian Cybersecurity Initiative Foundation (ZCSIF)** as its operator. The repository commit history records individual contributions.
 
 [Project repository](https://github.com/zcsifvps-projects/safeforall) · [Project contact](mailto:support@safe4all.zm) · [Operator details](landing/src/lib/legal-config.ts)

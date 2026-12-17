@@ -215,7 +215,7 @@ export default function LandingPage() {
 
       {/* HERO */}
       <section className="bk-hero" id="top">
-        <div className="bk-eyebrow">Safe4All · GBV Emergency Response · Zambia</div>
+        <div className="bk-eyebrow">BekaSafeZambia · GBV Emergency Response · Zambia</div>
         <h1 className="bk-h1">When seconds matter,<br /><em>one tap</em> calls for help.</h1>
         <p className="bk-sub">BEKA is a secure, multilingual platform connecting survivors of gender-based violence to responders, shelters, and legal aid — instantly and discreetly.</p>
         <div className="bk-orb-wrap" aria-hidden="true">
@@ -352,7 +352,7 @@ export default function LandingPage() {
           <span className="bk-qmark">"</span>
           <div className="bk-qrule" />
           <div className="bk-qtext">No survivor should face a moment of danger without a path to safety. BEKA closes that gap — one alert at a time.</div>
-          <div className="bk-qattr">Safe4All · Gender-Based Violence Response · Republic of Zambia</div>
+          <div className="bk-qattr">BekaSafeZambia · Gender-Based Violence Response · Republic of Zambia</div>
         </div>
       </div>
 
@@ -390,7 +390,7 @@ export default function LandingPage() {
         <div className="bk-footer-wrap">
           <div>
             <div className="bk-flogo">BE<span>KA</span></div>
-            <div className="bk-fdesc">A Safe4All initiative for gender-based violence emergency response across the Republic of Zambia.</div>
+            <div className="bk-fdesc">A BekaSafeZambia initiative for gender-based violence emergency response across the Republic of Zambia.</div>
             <div className="bk-fproduct">
               A product of{" "}
               <a href="https://zcsi-foundation.org" target="_blank" rel="noopener noreferrer">Zambian Cyber Security Initiative Foundation</a>
@@ -410,7 +410,7 @@ export default function LandingPage() {
           </div>
         </div>
         <div className="bk-fbot">
-          <span>© 2026 Safe4All · BEKA GBV Emergency Response</span>
+          <span>© 2026 BekaSafeZambia · BEKA GBV Emergency Response</span>
           <span>Built for survivors, responders &amp; communities across Zambia</span>
         </div>
       </footer>

@@ -565,7 +565,7 @@ const PAGE_HTML = String.raw`
 
 <section class="mission">
   <p>No survivor should face danger without a path to safety. <span>BEKA closes that gap, one alert at a time.</span></p>
-  <small>Safe4All · Republic of Zambia</small>
+  <small>BekaSafeZambia · Republic of Zambia</small>
 </section>
 
 <section class="final">
@@ -586,7 +586,7 @@ const PAGE_HTML = String.raw`
   <div class="foot">
     <div>
       <a href="#top" class="logo" style="opacity:1">BE<span>KA</span></a>
-      <p>A Safe4All initiative for gender-based violence emergency response across the Republic of Zambia.</p>
+      <p>A BekaSafeZambia initiative for gender-based violence emergency response across the Republic of Zambia.</p>
     </div>
     <div>
       <h4>Platform</h4>
@@ -612,7 +612,7 @@ const PAGE_HTML = String.raw`
     </div>
   </div>
   <div class="foot-bottom">
-    <span>© 2026 Safe4All · BEKA</span>
+    <span>© 2026 BekaSafeZambia · BEKA</span>
     <span>Developed by <a href="https://zcsi-foundation.org" target="_blank" rel="noopener noreferrer">Zambian Cybersecurity Initiative Foundation (ZCSIF)</a></span>
   </div>
 </footer>`;

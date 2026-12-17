@@ -2,7 +2,7 @@ import { useState } from "react";
 import { FileText, Shield, ChevronDown } from "lucide-react";
 
 const TERMS = [
-  "Safe4All is provided as an emergency-response tool and supplements but does not replace official emergency services.",
+  "BekaSafeZambia is provided as an emergency-response tool and supplements but does not replace official emergency services.",
   "You must be 13 years or older to use this service.",
   "False or malicious alerts may be reported to authorities and may lead to account suspension.",
   "We reserve the right to update these terms; continued use means acceptance of the updates.",

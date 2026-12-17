@@ -17,16 +17,16 @@ export type Page = {
   Component: ComponentType;
 };
 
-const SITE_TITLE = "Safe4All — GBV Emergency Response";
+const SITE_TITLE = "BekaSafeZambia — GBV Emergency Response";
 
 // Tags shared by every page. A page's own meta with the same name/property wins.
 const ROOT_META: Tag[] = [
   {
     name: "description",
     content:
-      "Safe4All is a secure, multilingual GBV emergency response platform connecting survivors to responders, shelters, and legal aid across Zambia.",
+      "BekaSafeZambia is a secure, multilingual GBV emergency response platform connecting survivors to responders, shelters, and legal aid across Zambia.",
   },
-  { name: "author", content: "Safe4All" },
+  { name: "author", content: "BekaSafeZambia" },
   { property: "og:title", content: SITE_TITLE },
   {
     property: "og:description",
